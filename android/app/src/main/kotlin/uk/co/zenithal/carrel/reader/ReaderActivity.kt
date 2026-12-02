@@ -8,10 +8,9 @@ import android.content.SharedPreferences
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.os.Bundle
+import android.graphics.RectF
 import android.text.format.DateFormat
-import android.view.View
-import android.view.ViewGroup
-import android.webkit.WebView
+import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -65,6 +64,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,7 +95,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import androidx.core.view.children
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
@@ -100,6 +103,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.Date
@@ -112,8 +117,8 @@ import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.input.InputListener
+import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.navigator.input.TapEvent
-import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
@@ -251,6 +256,22 @@ class ReaderActivity : FragmentActivity() {
     private lateinit var columns: ColumnCount
     /** The screen showing in the file on screen, from Readium's page turns. */
     private val turns = MutableStateFlow<PageTurn?>(null)
+    /** Turns the pages with a page curl, and takes swipes across the page from the book to turn them (see PageTurner). */
+    private var pageTurner: PageTurner? = null
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        return when (pageTurner?.onTouch(event) ?: PageTurner.Touch.Pass) {
+            PageTurner.Touch.Pass -> super.dispatchTouchEvent(event)
+            PageTurner.Touch.Keep -> true
+            PageTurner.Touch.Take -> {
+                // The book lets go of the gesture: a swipe is the page turner's from now on.
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                true
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         container = (application as CarrelApp).container
@@ -263,6 +284,7 @@ class ReaderActivity : FragmentActivity() {
             return
         }
         this.open = open
+        val turner = PageTurner(this).also { pageTurner = it }
         val prefs = getSharedPreferences("reader", MODE_PRIVATE).also { prefs = it }
         val dark = when (container.appearance.theme.value) {
             ThemeChoice.Auto -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -281,6 +303,7 @@ class ReaderActivity : FragmentActivity() {
                     if (reopening) return
                     val file = open.publication.readingOrder.indexOfFirstWithHref(locator.href) ?: return
                     turns.value = PageTurn(file, pageIndex, totalPages)
+                    turner.reported()
                 }
             },
             configuration = EpubNavigatorFragment.Configuration(readiumCssRsProperties = layoutFor(columns)).apply { addReaderFonts() },
@@ -306,7 +329,7 @@ class ReaderActivity : FragmentActivity() {
                     ReaderScreen(open, prefs, lookNow, { changed ->
                         lookNow = changed
                         prefs.saveLook(changed)
-                    }, { it.colors(darkNow, chosenAccent) }, columns, turns, ::reopen, { reopening }, ::reload, ::showSystemBars, ::leave)
+                    }, { it.colors(darkNow, chosenAccent) }, columns, turns, turner, ::reopen, { reopening }, ::reload, ::showSystemBars, ::leave)
                 }
             }
         }
@@ -400,6 +423,7 @@ private fun ReaderScreen(
     openedWith: ColumnCount,
     /** Readium's page turns, for the chapter and pages in the footer. */
     turns: StateFlow<PageTurn?>,
+    turner: PageTurner,
     reopen: () -> Unit,
     /** Whether it's about to open again, when places it reports aren't the reader's. */
     reopening: () -> Boolean,
@@ -473,6 +497,12 @@ private fun ReaderScreen(
         /** The screen the reader was last on, to tell a page turned forward from a jump. */
         var lastTurn: PageTurn? = null
         reader.currentLocator.collect { current ->
+            // What the reader does when the page arrives waits until it's turned, as on the website: it'd hold up the turn.
+            if (turner.turning) {
+                snapshotFlow { turner.turning }.first { !it }
+                // Moved on again meanwhile (or back, a swipe let go of): that place comes next.
+                if (reader.currentLocator.value != current) return@collect
+            }
             if (reopening()) return@collect
             locator = current
             laidOut = true
@@ -549,6 +579,44 @@ private fun ReaderScreen(
         FooterItem.Clock to clock,
     )
 
+    // The footer stays as it was while a page turns, changing as it lands.
+    var heldTexts by remember { mutableStateOf(texts) }
+    SideEffect { if (!turner.turning) heldTexts = texts }
+    val footerTexts = if (turner.turning) heldTexts else texts
+
+    // What the page turner needs to know of the reader.
+    val paper = colors.paper.toArgb()
+    val ink = colors.ink.toArgb()
+    val lastFile = open.publication.readingOrder.lastIndex
+    SideEffect {
+        turner.scope = scope
+        turner.navigator = navigator
+        turner.animated = look.pageTurn == PageTurnStyle.Animated
+        turner.twoPages = openedWith == ColumnCount.TWO
+        turner.paper = paper
+        turner.ink = ink
+        turner.canTurn = { forward ->
+            val at = turns.value
+            // Readium numbers a chapter's screens from the left, so a book read right to left starts at its last.
+            val rtl = navigator?.overflow?.value?.readingProgression == ReadingProgression.RTL
+            val first = if (rtl) at?.screens?.minus(1) else 0
+            val last = if (rtl) 0 else at?.screens?.minus(1)
+            when {
+                at == null -> true
+                forward -> at.file < lastFile || at.screen != last
+                else -> at.file > 0 || at.screen != first
+            }
+        }
+    }
+    /** The bars and banners over the book, which the page turner leaves be. */
+    val covers = remember { mutableMapOf<Int, RectF>() }
+    fun cover(key: Int, coordinates: LayoutCoordinates?) {
+        val box = coordinates?.takeIf { it.isAttached }?.boundsInWindow()?.let { RectF(it.left, it.top, it.right, it.bottom) }
+        if (box == null || box.isEmpty) covers.remove(key) else covers[key] = box
+        turner.covers = covers.values.toList()
+    }
+    LaunchedEffect(controls) { if (!controls) cover(COVER_BOTTOM, null) }
+
     fun close() {
         scope.launch { if (open.progress?.atEnd() == true) askingRead = true else leave(false) }
     }
@@ -566,34 +634,43 @@ private fun ReaderScreen(
 
     Box(Modifier.fillMaxSize().background(colors.paper)) {
         Column(Modifier.fillMaxSize()) {
-            // The margins are space around the book's pages, which shows or hides the controls like the pages' middle.
-            AndroidFragment<EpubNavigatorFragment>(
+            // The book, and its margins, where the page turns (see PageTurner).
+            Box(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clickable(interactionSource = null, indication = null) { controls = !controls }
-                    .absolutePadding(
-                        left = look.marginLeft.beside,
-                        top = look.marginTop.aboveBelow,
-                        right = look.marginRight.beside,
-                        bottom = look.marginBottom.aboveBelow,
-                    ),
-            ) { fragment ->
-                if (navigator !== fragment) {
-                    // The edges turn the page; anywhere else shows or hides the controls.
-                    fragment.addInputListener(DirectionalNavigationAdapter(fragment, animatedTransition = true))
-                    fragment.addInputListener(object : InputListener {
-                        override fun onTap(event: TapEvent): Boolean {
-                            controls = !controls
-                            return true
-                        }
-                    })
-                    navigator = fragment
+                    .onGloballyPositioned { turner.area = it.boundsInWindow().let { box -> RectF(box.left, box.top, box.right, box.bottom) } },
+            ) {
+                // Under the book, so it never takes its touches; the system shows it over the book all the same.
+                turner.Overlay(Modifier.fillMaxSize())
+                // The margins are space around the book's pages, which shows or hides the controls like the pages' middle.
+                AndroidFragment<EpubNavigatorFragment>(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(interactionSource = null, indication = null) { controls = !controls }
+                        .absolutePadding(
+                            left = look.marginLeft.beside,
+                            top = look.marginTop.aboveBelow,
+                            right = look.marginRight.beside,
+                            bottom = look.marginBottom.aboveBelow,
+                        ),
+                ) { fragment ->
+                    if (navigator !== fragment) {
+                        // The edges turn the page; anywhere else shows or hides the controls.
+                        fragment.addInputListener(turner.inputListener(fragment))
+                        fragment.addInputListener(object : InputListener {
+                            override fun onTap(event: TapEvent): Boolean {
+                                controls = !controls
+                                return true
+                            }
+                        })
+                        navigator = fragment
+                    }
                 }
             }
             // The footer always under the page. Always the same height, whatever the system bars are doing or it shows, or
             // showing the controls would resize the book and move the page.
-            FooterRow(texts, footer.getValue(Footer.Always), Modifier.fillMaxWidth().height(FOOTER_HEIGHT).padding(horizontal = 16.dp))
+            FooterRow(footerTexts, footer.getValue(Footer.Always), Modifier.fillMaxWidth().height(FOOTER_HEIGHT).padding(horizontal = 16.dp))
         }
         val newer by open.newer.collectAsState()
         var dismissed by remember { mutableStateOf(false) }
@@ -618,7 +695,7 @@ private fun ReaderScreen(
             // Not read from here yet: straight there. Otherwise, the reader chooses.
             if (now == null || openedProgression == null || abs(now - openedProgression) < SAME_PLACE) goTo(position) else offerElsewhere = position
         }
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onGloballyPositioned { cover(COVER_TOP, it) }) {
             if (controls) {
                 Column(Modifier.fillMaxWidth().background(colors.paperRaised).statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -653,7 +730,14 @@ private fun ReaderScreen(
             }
         }
         if (controls) {
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.paperRaised).navigationBarsPadding()) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onGloballyPositioned { cover(COVER_BOTTOM, it) }
+                    .background(colors.paperRaised)
+                    .navigationBarsPadding(),
+            ) {
                 HorizontalDivider(color = colors.rule)
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val sliderColors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.ruleStrong)
@@ -674,7 +758,7 @@ private fun ReaderScreen(
                         },
                         modifier = Modifier.semantics { contentDescription = "Where you are in the book" },
                     )
-                    FooterRow(texts, seekingPlaces(footer, seeking != null), Modifier.fillMaxWidth())
+                    FooterRow(footerTexts, seekingPlaces(footer, seeking != null), Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LinkButton("Contents", { contents = true }, color = colors.ink)
                         Spacer(Modifier.weight(1f))
@@ -781,6 +865,9 @@ private fun ReaderScreen(
                         LookRow("Pages side by side") {
                             Choices(Pages.entries.map { it to it.label }, look.pages, { change(look.copy(pages = it)) }, fill = true)
                         }
+                        LookRow("Page turn") {
+                            Choices(PageTurnStyle.entries.map { it to it.label }, look.pageTurn, { change(look.copy(pageTurn = it)) }, fill = true)
+                        }
                     }
                     LookTab.Footer -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -848,11 +935,6 @@ private fun ReaderScreen(
  * width sets Readium's own measuring going, which lines the pages up again.
  */
 private fun EpubNavigatorFragment.remeasure() {
-    fun webViews(view: View): Sequence<WebView> = when (view) {
-        is WebView -> sequenceOf(view)
-        is ViewGroup -> view.children.flatMap(::webViews)
-        else -> emptySequence()
-    }
     view?.let(::webViews)?.forEach { it.evaluateJavascript(REMEASURE_SCRIPT, null) }
 }
 
@@ -1152,6 +1234,10 @@ private fun layoutFor(columns: ColumnCount) =
 private data class PageTurn(val file: Int, val screen: Int, val screens: Int)
 
 private val FOOTER_HEIGHT = 24.dp
+
+/** The bars and banners over the book: those at the top, and the controls at the bottom. */
+private const val COVER_TOP = 0
+private const val COVER_BOTTOM = 1
 
 /** Wide enough for two pages side by side, in dp: an unfolded foldable, a tablet, or a phone on its side. */
 private const val TWO_PAGES_WIDTH = 600
