@@ -35,6 +35,7 @@ internal data class ReaderLook(
     val marginBottom: Step,
     val marginLeft: Step,
     val marginRight: Step,
+    val pageTurn: PageTurnStyle,
 ) {
     /** Whether changing from `other` flows the text again; colours don't, and pages side by side reopen the reader. */
     fun reflowsFrom(other: ReaderLook) =
@@ -60,6 +61,9 @@ internal enum class Pages(val label: String) {
         Two -> ColumnCount.TWO
     }
 }
+
+/** How the page turns: curling over (see PageTurner.kt), or straight away; as the website's Page turn setting. */
+internal enum class PageTurnStyle(val label: String) { Animated("Animated"), Instant("Instant") }
 
 /** The page's colours: Carrel's own paper and ink (light or dark, as the app is), or one of the reader's own. */
 internal enum class ReaderTheme(val label: String) {
@@ -104,6 +108,7 @@ internal val SharedPreferences.look
         marginBottom = enumOf(MARGIN_BOTTOM, Step.Normal),
         marginLeft = enumOf(MARGIN_LEFT, Step.Normal),
         marginRight = enumOf(MARGIN_RIGHT, Step.Normal),
+        pageTurn = enumOf(PAGE_TURN, PageTurnStyle.Animated),
     )
 
 internal fun SharedPreferences.saveLook(look: ReaderLook) = edit {
@@ -116,6 +121,7 @@ internal fun SharedPreferences.saveLook(look: ReaderLook) = edit {
     putString(MARGIN_BOTTOM, look.marginBottom.name)
     putString(MARGIN_LEFT, look.marginLeft.name)
     putString(MARGIN_RIGHT, look.marginRight.name)
+    putString(PAGE_TURN, look.pageTurn.name)
 }
 
 private inline fun <reified T : Enum<T>> SharedPreferences.enumOf(key: String, default: T) =
@@ -196,3 +202,4 @@ private const val MARGIN_TOP = "marginTop"
 private const val MARGIN_BOTTOM = "marginBottom"
 private const val MARGIN_LEFT = "marginLeft"
 private const val MARGIN_RIGHT = "marginRight"
+private const val PAGE_TURN = "pageTurn"

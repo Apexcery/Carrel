@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, startTransition, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   Dialog,
   DialogBackdrop,
@@ -67,8 +67,9 @@ import {
   type FooterSettings,
   type FooterSlot,
 } from './footer'
-import { chapterPlace, firstWordsShown, measureFile, pagesText, screensOf, type ChapterPlace, type ContentsEntry, type FileLayout } from './pages'
+import { chapterPlace, firstWordsShown, measureFile, pagesText, screenIsBlank, screensOf, type ChapterPlace, type ContentsEntry, type FileLayout } from './pages'
 import { isNewerElsewhere, readPercent, ReadingProgress, SAME_PLACE, type ReadingPosition } from './progress'
+import { animateTurn, PAGE_TURN_LABELS, prepareBackSoon, storedPageTurn, storePageTurn, whenTurned, type PageTurn } from './pageTurn'
 import { openPublication, type ContentsLink } from './publication'
 
 /** How long after a page turn the place is sent to Carrel. */
@@ -154,6 +155,12 @@ function Reader({ book }: { book: BrowserBook }) {
   /** Seconds a position, once the reader's been timed (see ReadingSpeed). */
   const [speed, setSpeed] = useState<number | null>(null)
   const [footerSettings, setFooterSettings] = useState(storedFooter)
+  const [pageTurn, setPageTurn] = useState(storedPageTurn)
+  /** The page turn setting, for Readium's listeners and the keys. */
+  const turnSetting = useRef(pageTurn)
+  useEffect(() => {
+    turnSetting.current = pageTurn
+  }, [pageTurn])
   const [contents, setContents] = useState(false)
   const [elsewhere, setElsewhere] = useState<ReadingPosition | null>(null)
   const [askingRead, setAskingRead] = useState(false)
@@ -185,14 +192,24 @@ function Reader({ book }: { book: BrowserBook }) {
       const s = state.current
       if (s.settling) return
       if (!restyled) s.keep = null
-      setLocator(current)
-      setSeeking(null)
-      // The last stays while a file can't be measured yet, rather than flickering.
+      // What follows the page arriving waits for it to finish turning, so as not to hold up the animation.
+      whenTurned(() => arrived(current, restyled))
+    }
+
+    function arrived(current: Locator, restyled: boolean) {
+      const s = state.current
+      // The bars follow at a lower priority than anything the reader does, such as turning the next page: React draws
+      // them in between.
       const measured = navigator && footerPlace(navigator, current)
-      if (measured) {
-        setFooter(measured.place)
-        setPagePositions(measured.pagePositions)
-      }
+      startTransition(() => {
+        setLocator(current)
+        setSeeking(null)
+        // The last stays while a file can't be measured yet, rather than flickering.
+        if (measured) {
+          setFooter(measured.place)
+          setPagePositions(measured.pagePositions)
+        }
+      })
       const json = JSON.stringify(current.serialize())
       const progression = current.locations?.totalProgression
       const screen = measured ? { file: measured.file, screen: measured.screen } : null
@@ -204,7 +221,8 @@ function Reader({ book }: { book: BrowserBook }) {
       lastScreen = screen
       if (progression !== undefined) {
         speed.arrived(progression, positions.length, forward)
-        setSpeed(speed.estimate)
+        const estimate = speed.estimate
+        startTransition(() => setSpeed(estimate))
       }
       saveBrowserBookPlace(book.id, json, progression ?? null)
       if (s.progress?.moved(progression)) void s.progress.save()
@@ -270,9 +288,12 @@ function Reader({ book }: { book: BrowserBook }) {
       navigator = new EpubNavigator(holder.current!, publication, listeners({
         tap: pressed,
         click: pressed,
-        frameLoaded: (wnd) => watchFrame(wnd, () => navigator),
+        frameLoaded: (wnd) => {
+          watchFrame(wnd, () => navigator, () => turnSetting.current)
+          prepareBackSoon(wnd)
+        },
         positionChanged: placeChanged,
-        timelineItemChanged: (item) => setChapter(item?.title?.replace(/\s+/g, ' ').trim() || null),
+        timelineItemChanged: (item) => startTransition(() => setChapter(item?.title?.replace(/\s+/g, ' ').trim() || null)),
       }), positions, start, { preferences: readerPreferences(shown.current), defaults: {}, injectables: fontInjectables() })
       await navigator.load()
       if (cancelled) return
@@ -292,8 +313,10 @@ function Reader({ book }: { book: BrowserBook }) {
       const wnd = navigator && frameWindow(navigator)
       if (!navigator || !wnd) return false
       const third = (wnd.innerWidth * wnd.devicePixelRatio) / 3
-      if (event.x < third) navigator.goLeft(false, () => {})
-      else if (event.x > third * 2) turnRight(navigator)
+      // The page curls from level with where it was clicked (the frame's coordinates are in device pixels).
+      const y = (wnd.frameElement?.getBoundingClientRect().top ?? 0) + event.y / wnd.devicePixelRatio
+      if (event.x < third) turnPage(navigator, 'left', turnSetting.current, y)
+      else if (event.x > third * 2) turnPage(navigator, 'right', turnSetting.current, y)
       else setBarsHidden((hidden) => !hidden)
       return true
     }
@@ -412,7 +435,7 @@ function Reader({ book }: { book: BrowserBook }) {
   // The arrow keys turn the page while the page around the book has focus (the book's frames handle their own).
   useEffect(() => {
     if (!open) return
-    const keydown = (event: KeyboardEvent) => turnByKey(event, open.navigator)
+    const keydown = (event: KeyboardEvent) => turnByKey(event, open.navigator, turnSetting.current)
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
   }, [open])
@@ -473,6 +496,11 @@ function Reader({ book }: { book: BrowserBook }) {
     })
   }
 
+  function changePageTurn(turn: PageTurn) {
+    setPageTurn(turn)
+    storePageTurn(turn)
+  }
+
   function seekTo(progression: number) {
     if (!open) return
     const { positions, navigator } = open
@@ -521,7 +549,15 @@ function Reader({ book }: { book: BrowserBook }) {
             </PopoverButton>
             {/* Beside the book rather than over a dimmed one, so each change shows as it's made. */}
             <PopoverPanel anchor="bottom end" className="reader-look">
-              <LookPanel look={look} changeLook={changeLook} changeSize={changeSize} footer={footerSettings} changeFooter={changeFooter} />
+              <LookPanel
+                look={look}
+                changeLook={changeLook}
+                changeSize={changeSize}
+                footer={footerSettings}
+                changeFooter={changeFooter}
+                pageTurn={pageTurn}
+                changePageTurn={changePageTurn}
+              />
             </PopoverPanel>
           </Popover>
         </div>
@@ -565,7 +601,7 @@ function Reader({ book }: { book: BrowserBook }) {
       )}
 
       <div className="reader-main">
-        <button type="button" className="reader-turn" aria-label="Previous page" disabled={!open} onClick={() => open?.navigator.goLeft(false, () => {})}>
+        <button type="button" className="reader-turn" aria-label="Previous page" disabled={!open} onClick={(e) => open && turnPage(open.navigator, 'left', pageTurn, clickY(e))}>
           <span aria-hidden="true">‹</span>
         </button>
         {/*
@@ -579,14 +615,14 @@ function Reader({ book }: { book: BrowserBook }) {
           onClick={(e) => {
             if (!open || e.target !== e.currentTarget) return
             const box = e.currentTarget.getBoundingClientRect()
-            if (e.clientX < box.left + box.width / 3) open.navigator.goLeft(false, () => {})
-            else if (e.clientX > box.left + (box.width * 2) / 3) turnRight(open.navigator)
+            if (e.clientX < box.left + box.width / 3) turnPage(open.navigator, 'left', pageTurn, e.clientY)
+            else if (e.clientX > box.left + (box.width * 2) / 3) turnPage(open.navigator, 'right', pageTurn, e.clientY)
             else setBarsHidden((hidden) => !hidden)
           }}
         >
           <div className="reader-frames" style={framesStyle(look)} ref={holder} />
         </div>
-        <button type="button" className="reader-turn" aria-label="Next page" disabled={!open} onClick={() => open && turnRight(open.navigator)}>
+        <button type="button" className="reader-turn" aria-label="Next page" disabled={!open} onClick={(e) => open && turnPage(open.navigator, 'right', pageTurn, clickY(e))}>
           <span aria-hidden="true">›</span>
         </button>
       </div>
@@ -718,12 +754,16 @@ function LookPanel({
   changeSize,
   footer,
   changeFooter,
+  pageTurn,
+  changePageTurn,
 }: {
   look: Look
   changeLook: (change: Partial<Look>) => void
   changeSize: (by: number) => void
   footer: FooterSettings
   changeFooter: (footer: Footer, item: FooterItem, place: FooterPlace) => void
+  pageTurn: PageTurn
+  changePageTurn: (turn: PageTurn) => void
 }) {
   /** The footer being set up. */
   const [which, setWhich] = useState<Footer>('controls')
@@ -759,7 +799,7 @@ function LookPanel({
             <TextSettings look={look} changeLook={changeLook} changeSize={changeSize} />
           </TabPanel>
           <TabPanel className="reader-look-body">
-            <PageSettings look={look} changeLook={changeLook} />
+            <PageSettings look={look} changeLook={changeLook} pageTurn={pageTurn} changePageTurn={changePageTurn} />
           </TabPanel>
           <TabPanel className="reader-look-body">
             <div className="reader-look-row">
@@ -836,8 +876,18 @@ function TextSettings({
   )
 }
 
-/** The Page tab: the margins, and pages side by side. */
-function PageSettings({ look, changeLook }: { look: Look; changeLook: (change: Partial<Look>) => void }) {
+/** The Page tab: the margins, pages side by side, and how the page turns. */
+function PageSettings({
+  look,
+  changeLook,
+  pageTurn,
+  changePageTurn,
+}: {
+  look: Look
+  changeLook: (change: Partial<Look>) => void
+  pageTurn: PageTurn
+  changePageTurn: (turn: PageTurn) => void
+}) {
   return (
     <>
       <div className="reader-look-row">
@@ -857,6 +907,7 @@ function PageSettings({ look, changeLook }: { look: Look; changeLook: (change: P
         </div>
       </div>
       <LookChoice label="Pages side by side" labels={PAGES_LABELS} value={look.pages} onChange={(pages) => changeLook({ pages })} className="reader-look-pages" />
+      <LookChoice label="Page turn" labels={PAGE_TURN_LABELS} value={pageTurn} onChange={changePageTurn} />
     </>
   )
 }
@@ -1022,13 +1073,13 @@ const watched = new WeakSet<Document>()
  * stops quick clicks on the page's edges selecting a word: Readium ignores a click while text is selected, so the
  * page would stop turning until the selection cleared.
  */
-function watchFrame(wnd: Window, navigator: () => EpubNavigator | undefined) {
+function watchFrame(wnd: Window, navigator: () => EpubNavigator | undefined, setting: () => PageTurn) {
   const doc = wnd.document
   if (watched.has(doc)) return
   watched.add(doc)
   doc.addEventListener('keydown', (event) => {
     const reader = navigator()
-    if (reader) turnByKey(event, reader)
+    if (reader) turnByKey(event, reader, setting())
   })
   doc.addEventListener('mousedown', (event) => {
     const width = wnd.innerWidth
@@ -1036,35 +1087,85 @@ function watchFrame(wnd: Window, navigator: () => EpubNavigator | undefined) {
   })
 }
 
-function turnByKey(event: KeyboardEvent, navigator: EpubNavigator) {
+function turnByKey(event: KeyboardEvent, navigator: EpubNavigator, setting: PageTurn) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return
   const target = event.target as HTMLElement | null
   if (target?.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="listbox"], .reader-look')) return
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') navigator.goLeft(false, () => {})
-  else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') turnRight(navigator)
-  else if (event.key === 'PageUp') navigator.goBackward(false, () => {})
-  else if (event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey)) nextPage(navigator)
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') turnPage(navigator, 'left', setting)
+  else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') turnPage(navigator, 'right', setting)
+  else if (event.key === 'PageUp') turnPage(navigator, 'backward', setting)
+  else if (event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey)) turnPage(navigator, 'forward', setting)
   else return
   event.preventDefault()
 }
 
-/** Turns the page to the right: the next page in a book read left to right, the one before in one read right to left. */
-function turnRight(navigator: EpubNavigator) {
-  if (navigator.readingProgression === ReadingProgression.ltr) nextPage(navigator)
-  else navigator.goRight(false, () => {})
+/** Where a click on a turn button was, down the window; null if it was pressed with a key, which has no place. */
+function clickY(event: MouseEvent<HTMLButtonElement>) {
+  return event.detail > 0 ? event.clientY : null
+}
+
+/**
+ * Turns the page to the left or right on screen (back or forward, as the book is read), or forward or back in the book,
+ * with the animation if it's on (see animateTurn), curling from level with `grabY` (where it was clicked, in the
+ * window), or from its bottom corner (by key).
+ */
+function turnPage(navigator: EpubNavigator, way: 'left' | 'right' | 'forward' | 'backward', setting: PageTurn, grabY: number | null = null) {
+  const ltr = navigator.readingProgression === ReadingProgression.ltr
+  const forward = way === 'forward' || (way === 'right' && ltr) || (way === 'left' && !ltr)
+  animateTurn(navigator, () => frameWindow(navigator), forward, setting, grabY, (done) => {
+    // To the left in a book read right to left is forward, as Readium has it, without the check for the last page.
+    if (way === 'left' && !ltr) wholeTurn(navigator, (moved) => navigator.goForward(false, moved), done)
+    else if (forward) nextPage(navigator, done)
+    else wholeTurn(navigator, (moved) => navigator.goBackward(false, moved), done)
+  })
 }
 
 /**
  * Turns to the next page, unless this is the book's last: there Readium shakes the page instead, and in Firefox the
- * shake leaves it at the top of the chapter.
+ * shake leaves it at the top of the chapter. `done` is told whether the page turned.
  */
-function nextPage(navigator: EpubNavigator) {
+function nextPage(navigator: EpubNavigator, done: (moved: boolean) => void) {
   const { readingOrder } = navigator.publication
   const wnd = frameWindow(navigator)
   const scroller = wnd?.document.scrollingElement
   const lastFile = readingOrder.findIndexWithHref(navigator.currentLocator.href.split('#')[0]) === readingOrder.items.length - 1
-  if (lastFile && wnd && scroller && wnd.scrollX + wnd.innerWidth >= scroller.scrollWidth - 1) return
-  navigator.goForward(false, () => {})
+  if (lastFile && wnd && scroller && wnd.scrollX + wnd.innerWidth >= scroller.scrollWidth - 1) {
+    done(false)
+    return
+  }
+  wholeTurn(navigator, (moved) => navigator.goForward(false, moved), done)
+}
+
+/**
+ * Turns the page with Readium (`turn`), telling `done` whether it turned. At a chapter's last page (or first, going
+ * back), a frame a fraction of a pixel wide (as at 125% display scaling) can still scroll by that fraction, which
+ * Readium takes for a page turned within the chapter: nothing seems to happen, or the page turn's animation plays over
+ * the same page, and a moment later the frame settles back where it was, so the chapter can never be left. A turn that
+ * moves the page less than a quarter of a screen isn't one (a real one moves a whole page, half a screen with two side
+ * by side), so it's asked for again (the last fraction can take more than one), until Readium goes on to the next
+ * chapter.
+ *
+ * Likewise a turn onto a blank screen at a chapter's very end (or start): Readium can count one blank page too many
+ * while a chapter settles, a page turned onto it is lost when it counts again, and the page goes back where it was.
+ * There's nothing to read there, so the page turns on, to the next chapter.
+ */
+function wholeTurn(navigator: EpubNavigator, turn: (done: (moved: boolean) => void) => void, done: (moved: boolean) => void) {
+  const before = frameWindow(navigator)
+  const from = before?.document.scrollingElement?.scrollLeft
+  const attempt = (tries: number) =>
+    turn((moved) => {
+      const after = frameWindow(navigator)
+      const scroller = after?.document.scrollingElement
+      const to = scroller?.scrollLeft
+      const within = moved && !!before && after === before && from !== undefined && to !== undefined
+      const fraction = within && Math.abs(to! - from!) < before!.innerWidth / 4
+      // Blank screens are only ever at a chapter's ends, so only there is the screen looked at.
+      const atEnd = within && !!scroller && (Math.abs(to!) <= 1 || Math.abs(to!) + before!.innerWidth >= scroller.scrollWidth - 1)
+      const blank = atEnd && !fraction && screenIsBlank(after!)
+      if ((fraction || blank) && tries < 4) attempt(tries + 1)
+      else done(moved)
+    })
+  attempt(1)
 }
 
 /**
@@ -1092,6 +1193,8 @@ async function restyle(
     navigator.go(place, false, () => {
       state.settling = false
       report(navigator.currentLocator, true)
+      // The chapter's laid out anew, so the copy for the back of turning pages is too.
+      prepareBackSoon(frameWindow(navigator))
     })
   }
 }

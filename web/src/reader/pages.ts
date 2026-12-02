@@ -169,6 +169,28 @@ export function firstWordsShown(wnd: Window): LocatorText | null {
   return null
 }
 
+/**
+ * Whether the screen showing has nothing on it: no words and no pictures. Readium's own blank pages (added so two pages
+ * side by side end evenly) hold just a zero-width space, which doesn't count.
+ */
+export function screenIsBlank(wnd: Window): boolean {
+  const doc = wnd.document
+  const width = wnd.innerWidth
+  const showing = (rect: DOMRect) => rect.width > 0 && rect.height > 0 && rect.right > 1 && rect.left < width - 1
+  const readiums = (node: Node) => !!(node instanceof Element ? node : node.parentElement)?.closest("[id^='readium-virtual-page']")
+  for (const picture of doc.querySelectorAll('img, svg, image, video, canvas, object, hr')) {
+    if (!readiums(picture) && [...picture.getClientRects()].some(showing)) return false
+  }
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  const range = doc.createRange()
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!/[^\s​﻿]/.test(node.textContent ?? '') || readiums(node)) continue
+    range.selectNodeContents(node)
+    if ([...range.getClientRects()].some(showing)) return false
+  }
+  return true
+}
+
 /** Where in `node` the point is, if it's in it; else its start. */
 function caretOffset(doc: Document, node: Node, x: number, y: number): number {
   const caret = doc.caretPositionFromPoint?.(x, y)

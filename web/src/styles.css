@@ -192,8 +192,9 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Paper grain. */
-body::before {
+/* Paper grain (and its stand-in while the eReader turns a page, see reader/pageTurn.ts). */
+body::before,
+.reader-page-grain {
   content: '';
   position: fixed;
   inset: 0;
@@ -204,18 +205,22 @@ body::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.38 0 0 0 0 0.28 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-:root[data-theme='dark'] body::before {
+:root[data-theme='dark'] body::before,
+:root[data-theme='dark'] .reader-page-grain {
   mix-blend-mode: screen;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) body::before {
+  :root:not([data-theme='light']) body::before,
+  :root:not([data-theme='light']) .reader-page-grain {
     mix-blend-mode: screen;
   }
 }
-:root[data-reader-theme='sepia'] body::before {
+:root[data-reader-theme='sepia'] body::before,
+:root[data-reader-theme='sepia'] .reader-page-grain {
   mix-blend-mode: multiply;
 }
-:root[data-reader-theme='night'] body::before {
+:root[data-reader-theme='night'] body::before,
+:root[data-reader-theme='night'] .reader-page-grain {
   mix-blend-mode: screen;
 }
 
@@ -4539,6 +4544,128 @@ a.primary-button:hover {
   width: calc(100% - var(--reader-margin-left, 0px) - var(--reader-margin-right, 0px));
   height: 100%;
   border: none;
+}
+
+/* Turning the page (see reader/pageTurn.ts): the page before and after are pictured, and the one that turns (the page
+   leaving going forward, the page coming back going back) curls over. Script cuts its picture away where it's lifted.
+   Over it go its back, solid: with two pages, the left page of the spread after it (a copy of its chapter, see
+   reader/pageBack.ts), and with one, paper; and its shading and shadows, drawn on a canvas, pictured live. Script names
+   the parts pictured, and moves the pictures with animations of their own, so nothing else on the page is restyled
+   while it turns; the rest of the reader isn't pictured, so it changes straight away and can still be clicked. */
+@keyframes page-turn-hold {
+  to {
+    opacity: 1;
+  }
+}
+
+.reader-page-curl {
+  display: none;
+  position: fixed;
+  pointer-events: none;
+}
+
+/* The paper grain, while a page turns: the page's own isn't pictured, so this stands in for it, pictured over
+   everything, so the turning page has the same grain as the rest. */
+.reader-page-grain {
+  display: none;
+}
+
+body.page-turning::before {
+  display: none;
+}
+
+/* Copies of chapters, for the back of the page (see reader/pageBack.ts): where the page is, but under the page's own
+   background, so they're drawn, ready, but not seen until a page turns (when they're pictured on their own). */
+.reader-page-back {
+  position: fixed;
+  z-index: -1;
+  left: -100000px;
+  top: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.reader-page-back iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  visibility: hidden;
+}
+
+.reader-page-back iframe.showing {
+  visibility: visible;
+}
+
+/* Readium fades a chapter's frame in as it shows it; the page under the turning one shows straight away instead. */
+.reader-frames.page-turning .readium-navigator-iframe {
+  transition: none !important;
+}
+
+/* The pictures, which only the reader's page turns make. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(reader-page-forward),
+::view-transition-group(reader-page-backward),
+::view-transition-group(reader-page-back),
+::view-transition-group(reader-page-curl),
+::view-transition-group(reader-page-grain) {
+  animation: none;
+}
+
+/* The page, the page printed on the back of it over that, and the curl's paper, shading and shadows over both. */
+::view-transition-group(reader-page-back) {
+  z-index: 1;
+}
+
+::view-transition-group(reader-page-curl) {
+  z-index: 2;
+}
+
+::view-transition-group(reader-page-grain) {
+  z-index: 3;
+}
+
+/* Held as they are until script ends the transition, once the page has curled over. */
+::view-transition-old(reader-page-forward),
+::view-transition-new(reader-page-forward),
+::view-transition-old(reader-page-backward),
+::view-transition-new(reader-page-backward),
+::view-transition-old(reader-page-back),
+::view-transition-new(reader-page-back),
+::view-transition-old(reader-page-curl),
+::view-transition-new(reader-page-curl),
+::view-transition-old(reader-page-grain),
+::view-transition-new(reader-page-grain) {
+  mix-blend-mode: normal;
+  animation: page-turn-hold 1s linear paused;
+}
+
+::view-transition-old(reader-page-back),
+::view-transition-old(reader-page-curl),
+::view-transition-old(reader-page-grain) {
+  opacity: 0;
+}
+
+/* The page that turns is over the other: going forward, the page leaving; going back, the page before, hidden until
+   script curls it in. Script cuts both away as they turn. */
+::view-transition-old(reader-page-forward),
+::view-transition-new(reader-page-backward) {
+  z-index: 1;
+}
+
+::view-transition-new(reader-page-backward) {
+  clip-path: inset(50%);
+}
+
+/* The left page of the spread after, turned and folded over as the back of the page (see backPlacement in
+   reader/pageCurl.ts): pictured before the page turns, and only that picture (see animateTurn), solid as paper is. */
+::view-transition-old(reader-page-back) {
+  background: var(--paper);
+  transform-origin: 0 0;
+  opacity: 0;
 }
 
 .reader-turn {
