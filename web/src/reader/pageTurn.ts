@@ -138,7 +138,9 @@ export function animateTurn(
     grab: (grabY ?? page.bottom) - box.top,
   }
   const pageBox = { left: page.left - box.left, top: page.top - box.top, width: page.width }
-  const paper = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() || '#fff'
+  const colours = getComputedStyle(document.documentElement)
+  const paper = colours.getPropertyValue('--paper').trim() || '#fff'
+  const ink = colours.getPropertyValue('--ink').trim() || '#000'
   // The canvas covers the book's area, between the bars and the arrows, and the page curls no further. It's only made
   // anew when its size changes: that clears it and takes its memory again.
   const scale = window.devicePixelRatio || 1
@@ -178,7 +180,7 @@ export function animateTurn(
     // The shading fades as the page lands on the one beside it, where its back lies as that page; with one page, the
     // back fades as it leaves.
     const opacity = Math.min(1, (1 - progress) / (spread ? 0.15 : 0.2))
-    if (curl && opacity > 0) drawCurl(context, curl, offset, opacity, paper, back)
+    if (curl && opacity > 0) drawCurl(context, curl, offset, opacity, paper, ink, back)
   }
   show(shown)
 

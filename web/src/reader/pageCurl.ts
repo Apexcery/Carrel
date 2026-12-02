@@ -149,10 +149,18 @@ export function backPlacement(curl: Curl, page: { left: number; top: number; wid
 /**
  * Draws the curl onto the canvas over the book (`offset` from the frames' box to the canvas), `opacity` of the way in:
  * the shadow the lifted page casts on the page under it, deepest at the fold; the shadow its back casts on the page it
- * lies over; and the back: solid `paper`, unless a page is `printed` on it under the canvas (see pageBack.ts), darker
- * into the fold and lighter where it curls up to it.
+ * lies over; the back: solid `paper`, unless a page is `printed` on it under the canvas (see pageBack.ts), darker
+ * into the fold and lighter where it curls up to it; and a fine edge round it, in the `ink`'s colour.
  */
-export function drawCurl(context: CanvasRenderingContext2D, curl: Curl, offset: Point, opacity: number, paper: string, printed: boolean) {
+export function drawCurl(
+  context: CanvasRenderingContext2D,
+  curl: Curl,
+  offset: Point,
+  opacity: number,
+  paper: string,
+  ink: string,
+  printed: boolean,
+) {
   const at = (p: Point) => ({ x: p.x + offset.x, y: p.y + offset.y })
   const fold = at(curl.fold)
   const { normal, depth } = curl
@@ -209,8 +217,19 @@ export function drawCurl(context: CanvasRenderingContext2D, curl: Curl, offset: 
     [Math.max(1, depth), 'rgb(0 0 0 / 0.03)'],
   ])
   context.fill()
+
+  // A fine edge round the turning page, so it stands out from the page it lies over (the same paper), on a dark
+  // theme too, where its shadow hardly shows.
+  context.globalAlpha = opacity * EDGE_ALPHA
+  context.strokeStyle = ink
+  context.lineWidth = 1
+  context.lineJoin = 'round'
+  context.stroke()
   context.restore()
 }
+
+/** How strongly the turning page's edge shows. */
+const EDGE_ALPHA = 0.28
 
 /** The back's shadow: how far out each layer reaches (pixels), and how dark it is. */
 const SHADOW_LAYERS: [number, number][] = [
