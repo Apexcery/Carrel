@@ -2514,8 +2514,21 @@ a.primary-button:hover {
   min-width: 0;
 }
 
+/* One line, cut off if it's still too wide at the smallest of ProfileName's steps (data-size). */
 .profile-header .library-title {
   margin-bottom: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-header .library-title[data-size='heading'] {
+  font-size: var(--text-heading);
+}
+
+.profile-header .library-title[data-size='body'] {
+  font-size: var(--text-body);
 }
 
 /* Centred on the username's lowercase letters rather than its line, which has Literata's tall ascender space above

@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,9 +44,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import coil3.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.launch
 import uk.co.zenithal.carrel.BuildConfig
@@ -113,7 +117,7 @@ private fun Header(profile: Profile, books: Int?, openSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Avatar(profile.avatarUrl, "@$username’s profile picture")
         Column(Modifier.weight(1f)) {
-            Text("@$username", style = Carrel.type.displayMedium, color = colors.ink)
+            ProfileName(username)
             val details = listOfNotNull(books?.let { "${formatCount(it)} ${if (it == 1) "book" else "books"}" }, if (profile.isPublic) "Public" else "Private")
             Text(details.joinToString(" · "), style = Carrel.type.mono, color = colors.inkSoft, modifier = Modifier.padding(top = 6.dp))
         }
@@ -129,6 +133,25 @@ private fun Header(profile: Profile, books: Int?, openSettings: () -> Unit) {
             context.startActivity(Intent.createChooser(send, "Share your profile"))
         }, Modifier.padding(top = 14.dp), color = colors.ink)
     }
+}
+
+/**
+ * A reader's @username beside their picture, on one line: a long one shrinks to fit rather than breaking mid-word,
+ * down to body size, and anything still too wide is cut off.
+ */
+@Composable
+fun ProfileName(username: String) {
+    val colors = Carrel.colors
+    val style = Carrel.type.displayMedium
+    BasicText(
+        "@$username",
+        // The line height in em, so it shrinks with the text.
+        style = style.copy(lineHeight = (style.lineHeight.value / style.fontSize.value).em),
+        color = { colors.ink },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = Carrel.type.body.fontSize, maxFontSize = style.fontSize),
+    )
 }
 
 /**
