@@ -21,7 +21,8 @@ type Theme = 'light' | 'dark'
 const SHOTS = [
   { name: 'home', caption: 'For you: suggestions from what you’ve read', width: 540, height: 1200 },
   { name: 'book', caption: 'A book’s page, with your shelf and rating', width: 540, height: 1200 },
-  { name: 'library', caption: 'Your library, shelf by shelf', width: 540, height: 1200 },
+  { name: 'author', caption: 'An author’s page, with their series', width: 540, height: 1200 },
+  { name: 'library', caption: 'Your library, including shelves you’ve made', width: 540, height: 1200 },
   { name: 'reader', caption: 'Reading your own EPUBs', width: 540, height: 1200 },
   { name: 'finished', caption: 'Finishing a book', width: 540, height: 1200 },
   { name: 'spread', caption: 'Two pages side by side on an unfolded foldable', width: 690, height: 828 },
@@ -30,7 +31,15 @@ const SHOTS = [
 const FEATURES = [
   {
     title: 'Your whole library',
-    text: 'Shelve books as Want to read, Reading, Paused, Read, or Did not finish, rate them, log your progress, and keep up with your reading goal.',
+    text: 'Shelve books as Want to read, Reading, Paused, Read, or Did not finish, make your own shelves, rate books, log your progress, and keep up with your reading goal.',
+  },
+  {
+    title: 'Scan a barcode',
+    text: 'Tap the barcode in the search box and point your camera at a book’s ISBN to find it.',
+  },
+  {
+    title: 'Something new to read',
+    text: 'Browse authors and genres, get suggestions from what you’ve read, or press the dice in the search box for a random book.',
   },
   {
     title: 'Works offline',
@@ -38,7 +47,7 @@ const FEATURES = [
   },
   {
     title: 'A reader for your EPUBs',
-    text: 'Read DRM-free EPUBs in the app. Your progress saves as you go, and your place follows you to your other devices.',
+    text: 'Read DRM-free EPUBs in the app, in your choice of theme, font, text size, spacing, and margins, with a page curl as you turn. Your progress saves as you go, and your place follows you to your other devices.',
   },
   {
     title: 'Two pages on wide screens',
@@ -50,7 +59,7 @@ const FEATURES = [
   },
   {
     title: 'Links and sharing',
-    text: 'Carrel links to books, series, genres, profiles, and shelves open in the app. Share a book from Goodreads, StoryGraph, Amazon, or Hardcover to find it in Carrel.',
+    text: 'Carrel links to books, series, authors, genres, profiles, and shelves open in the app. Share a book from Goodreads, StoryGraph, Amazon, or Hardcover to find it in Carrel.',
   },
   {
     title: 'Shortcuts',
@@ -108,8 +117,7 @@ export function AndroidPage() {
         <p className="kicker">Android app</p>
         <h1 className="android-title">Carrel on your phone</h1>
         <p className="android-lede">
-          Everything the website does, plus a reader for your own books, offline changes, and links that open in the
-          app.
+          Everything the website does, plus a barcode scanner, offline changes, and links that open in the app.
         </p>
         <div className="android-download">
           <a className="primary-button" href={DOWNLOAD_URL}>

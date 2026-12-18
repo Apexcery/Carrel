@@ -4,7 +4,7 @@ import { useSession } from '../auth'
 
 /**
  * Settings, split into sections with their own addresses (/settings/account, /settings/import-export, /settings/appearance).
- * Signed-out visitors only get Appearance. The last entry leaves Settings for the Android app's page.
+ * Signed-out visitors only get Appearance. The last entries leave Settings for the changelog and the Android app's page.
  */
 export function SettingsPage() {
   const signedIn = Boolean(useSession())
@@ -37,6 +37,7 @@ export function SettingsPage() {
           {signedIn && <NavLink to="account">Account</NavLink>}
           {signedIn && <NavLink to="import-export">Import &amp; Export</NavLink>}
           <NavLink to="appearance">Appearance</NavLink>
+          <NavLink to="/changelog">What’s new</NavLink>
           <NavLink to="/android">Android app</NavLink>
         </nav>
         <div className="settings-content">

@@ -34,8 +34,9 @@ export function Layout() {
 function Footer() {
   return (
     <footer className="colophon">
-      <span>Book data from Hardcover and Open Library.</span>
+      <span>Book data from Hardcover, Open Library, and Google Books.</span>
       <nav className="colophon-links" aria-label="About Carrel">
+        <Link to="/changelog">What’s new</Link>
         <Link to="/android">Android app</Link>
         <Link to="/privacy">Privacy</Link>
         <Link to="/copyright">Copyright</Link>

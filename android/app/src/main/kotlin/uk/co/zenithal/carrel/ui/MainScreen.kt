@@ -483,5 +483,5 @@ private fun YouPage(session: Session, profile: Profile?, signIn: (SignInMode) ->
         LinkButton("Copyright", { openLegal("/copyright") })
     }
     Gap(16)
-    Text("Book data from Hardcover and Open Library.", style = Carrel.type.mono, color = colors.inkSoft)
+    Text("Book data from Hardcover, Open Library, and Google Books.", style = Carrel.type.mono, color = colors.inkSoft)
 }
