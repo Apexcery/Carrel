@@ -1730,43 +1730,132 @@ a.primary-button:hover {
   margin-left: auto;
 }
 
-/* The reader's custom shelves: each a switch, filled with the accent while the book is on it. */
-.custom-shelves {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
+/* Status and custom shelves (book page): one button showing both, opening a panel of radios and ticks. */
+.shelf-picker {
   min-width: 0;
 }
 
-.shelf-chip {
+.shelf-picker-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75em;
+  max-width: 100%;
   border: 1px solid var(--rule-strong);
   border-radius: 2px;
-  background: none;
-  padding: 0.35em 0.75em;
+  background: var(--paper);
+  padding: 0.55em 0.95em;
   font-family: var(--font-mono);
   font-size: var(--text-mono);
   letter-spacing: 0.04em;
-  color: var(--ink-soft);
+  color: var(--ink);
+  text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.shelf-chip:hover:not(:disabled):not([aria-pressed='true']) {
+.shelf-picker-button:hover {
+  border-color: var(--accent);
+}
+
+.shelf-picker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf-picker-panel {
+  --anchor-gap: 4px;
+  width: max(var(--button-width), 280px);
+  max-height: min(480px, var(--anchor-max-height, 70vh));
+  overflow-y: auto;
+  padding: 4px 0 8px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+  z-index: 50;
+}
+
+.shelf-picker-panel:focus {
+  outline: none;
+}
+
+.shelf-picker-panel fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.shelf-picker-group {
+  padding: 10px 14px 4px;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--accent);
 }
 
-.shelf-chip[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+.shelf-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  cursor: pointer;
 }
 
-.shelf-chip:disabled {
+.shelf-picker-option:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.shelf-picker-option input {
+  margin: 0;
+}
+
+.shelf-picker-option:has(input:disabled) {
   cursor: progress;
 }
 
-/* Naming a new shelf (book page) or renaming one (its page). */
+.shelf-picker-search {
+  padding: 4px 14px 6px;
+}
+
+.shelf-picker-search input {
+  width: 100%;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper);
+  padding: 0.35em 0.6em;
+  font-size: var(--text-body);
+}
+
+.shelf-picker-new {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 6px 14px;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.shelf-picker-new:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.shelf-picker-empty {
+  margin: 0;
+  padding: 6px 14px;
+  color: var(--ink-soft);
+}
+
+.shelf-picker-panel .notice {
+  margin: 8px 14px 0;
+}
+
+/* Renaming a custom shelf (its page). */
 .shelf-name-form {
   display: flex;
   flex-wrap: wrap;

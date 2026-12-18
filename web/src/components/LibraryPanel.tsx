@@ -1,15 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGetOrNull, apiSend } from '../api'
-import { formatDuration, localToday, STATUS_LABELS } from '../format'
+import { formatDuration, localToday } from '../format'
 import type { BookDetail, Edition, LibraryEntry, ProgressUnit, ReadingStatus, SaveEntryRequest } from '../types'
-import { CustomShelfPicker } from './CustomShelfPicker'
 import { EditionPicker } from './EditionPicker'
 import { ErrorNotice } from './ErrorNotice'
 import { Select } from './Select'
+import { ShelfPicker } from './ShelfPicker'
 import { StarRating } from './StarRating'
 
-const STATUSES: ReadingStatus[] = ['want_to_read', 'reading', 'paused', 'read', 'did_not_finish']
 /** Started but not finished: these show and edit progress. */
 const IN_PROGRESS: ReadingStatus[] = ['reading', 'paused']
 
@@ -73,23 +72,7 @@ export function LibraryPanel({ book }: { book: BookDetail }) {
     <section className="shelf-panel" aria-label="Your shelf">
       <p className="kicker">{current ? 'On your shelf' : 'Add to your library'}</p>
 
-      <div className="status-picker" role="radiogroup" aria-label="Reading status">
-        {STATUSES.map((status) => (
-          <button
-            key={status}
-            type="button"
-            role="radio"
-            aria-checked={current?.status === status}
-            disabled={busy}
-            onClick={() => save.mutate({ status })}
-          >
-            {STATUS_LABELS[status]}
-          </button>
-        ))}
-      </div>
-
-      {/* In the library or not. */}
-      <CustomShelfPicker bookId={book.id} />
+      <ShelfPicker bookId={book.id} status={current?.status ?? null} statusBusy={busy} onStatus={(status) => save.mutate({ status })} />
 
       {current && (
         <>

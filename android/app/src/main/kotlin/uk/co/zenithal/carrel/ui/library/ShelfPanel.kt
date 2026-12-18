@@ -71,7 +71,6 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 
-private val STATUSES = ReadingStatus.entries.map { it to it.label }
 private val UNITS = listOf(ProgressUnit.Page to "pages", ProgressUnit.Percent to "%", ProgressUnit.Seconds to "time (h:mm)")
 
 /**
@@ -119,7 +118,7 @@ fun ShelfPanel(book: BookDetail, openBook: (path: String) -> Unit, finished: Boo
 
     PanelFrame {
         Kicker(if (entry != null) "On your shelf" else "Add to your library")
-        Choices(STATUSES, entry?.status, { status ->
+        ShelfPicker(book, entry?.status, statusEnabled = !busy) { status ->
             if (status != entry?.status) {
                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 save(entry.toRequest().copy(status = status)) {
@@ -129,9 +128,7 @@ fun ShelfPanel(book: BookDetail, openBook: (path: String) -> Unit, finished: Boo
                     }
                 }
             }
-        }, enabled = !busy)
-        // In the library or not.
-        CustomShelfPicker(book)
+        }
         if (entry != null) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FieldLabel("Your rating")
