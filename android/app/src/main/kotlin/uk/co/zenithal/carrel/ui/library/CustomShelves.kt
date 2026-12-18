@@ -89,7 +89,7 @@ fun ShelfPicker(book: BookDetail, status: ReadingStatus?, statusEnabled: Boolean
     fun change(action: suspend () -> Unit, onDone: () -> Unit = {}) = scope.change({ busy = it }, { error = it }, action, onDone)
 
     val label = listOfNotNull(
-        status?.label ?: "Add to library",
+        status?.label ?: "Choose a status",
         shelves.orEmpty().filter { book.id in it }.joinToString(", ") { it.name }.ifEmpty { null },
     ).joinToString(" · ")
     Row(

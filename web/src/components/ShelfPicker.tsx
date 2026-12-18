@@ -48,7 +48,7 @@ export function ShelfPicker({
 
   const all = shelves.data ?? []
   const onShelves = all.filter((shelf) => holds(shelf, bookId))
-  const label = [status ? STATUS_LABELS[status] : 'Add to library', onShelves.map((s) => s.name).join(', ')].filter(Boolean).join(' · ')
+  const label = [status ? STATUS_LABELS[status] : 'Choose a status', onShelves.map((s) => s.name).join(', ')].filter(Boolean).join(' · ')
 
   const name = query.trim()
   const terms = name.toLowerCase().split(/\s+/).filter(Boolean)
