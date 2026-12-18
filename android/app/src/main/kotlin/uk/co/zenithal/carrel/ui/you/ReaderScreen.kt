@@ -52,7 +52,7 @@ fun ReaderScreen(username: String, openBook: (path: String) -> Unit, openShelf: 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(data.avatarUrl, "@${data.username}’s profile picture")
                     Column(Modifier.padding(start = 18.dp)) {
-                        Text("@${data.username}", style = Carrel.type.displayMedium, color = colors.ink)
+                        ProfileName(data.username)
                         Text(
                             "${formatCount(data.library.size)} ${if (data.library.size == 1) "book" else "books"}",
                             style = Carrel.type.mono,

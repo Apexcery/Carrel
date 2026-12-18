@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { ErrorNotice } from '../components/ErrorNotice'
@@ -48,11 +48,7 @@ export function ProfilePage() {
         <header className="library-header profile-header">
           <ProfilePicture url={reader.avatarUrl} username={reader.username} />
           <div className="profile-title">
-            <h1 className="library-title">
-              {/* Literata's @ sits low, centred on the lowercase letters; this lines it up with the capitals. */}
-              <span className="profile-at">@</span>
-              {reader.username}
-            </h1>
+            <ProfileName username={reader.username} />
             {/* Every book in the library, on any shelf. */}
             <p className="muted mono">
               – {library.length} {library.length === 1 ? 'book' : 'books'}
@@ -118,6 +114,42 @@ export function ProfilePage() {
         <YearInBooks items={library} username={reader.username} isOwn={isOwn} />
       </aside>
     </div>
+  )
+}
+
+/** The username's sizes, largest first (see .profile-header .library-title). */
+const NAME_SIZES = ['display', 'heading', 'body'] as const
+
+/**
+ * The reader's @username, on one line: a long one steps down the type scale until it fits rather than running off the
+ * page, and anything still too wide at body size is cut off.
+ */
+function ProfileName({ username }: { username: string }) {
+  const ref = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    const heading = ref.current
+    const header = heading?.closest('.profile-header')
+    if (!heading || !header) return
+    const fit = () => {
+      for (const size of NAME_SIZES) {
+        heading.dataset.size = size
+        if (heading.scrollWidth <= heading.clientWidth) return
+      }
+    }
+    fit()
+    // Again once Literata has loaded, since the fallback font is narrower, and whenever the header's width changes.
+    void document.fonts.ready.then(fit)
+    const observer = new ResizeObserver(fit)
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [username])
+
+  return (
+    <h1 ref={ref} className="library-title">
+      {/* Literata's @ sits low, centred on the lowercase letters; this lines it up with the capitals. */}
+      <span className="profile-at">@</span>
+      {username}
+    </h1>
   )
 }
 
