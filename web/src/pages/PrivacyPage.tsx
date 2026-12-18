@@ -43,6 +43,10 @@ export function PrivacyPage() {
           below).
         </li>
         <li>
+          <strong>Your own shelves:</strong> the shelves you make, their names, and the books on them, which needn’t be
+          in your library. They’re shown on your profile too.
+        </li>
+        <li>
           <strong>Your place in books you read in Carrel’s eReader</strong>, in the Android app or on the website, so
           another device can carry on from there. It isn’t shown on your profile, and it’s deleted when you remove the book from your library.
         </li>
@@ -71,7 +75,8 @@ export function PrivacyPage() {
       <h2>Your profile</h2>
       <p>
         Your profile, at your username after <span className="mono">carrel.zenithal.co.uk/@</span>, shows your username,
-        your picture, and your library: your shelves, ratings, reading progress, reading dates, and reading goals.
+        your picture, and your library: your shelves (including the ones you make), ratings, reading progress, reading
+        dates, and reading goals.
         Profiles are public unless you make yours private, so anyone can see it, including people who aren’t signed in.
         You can make it private when you choose your username, or at any time in Settings, under Account; then only you
         can see it. Your picture also shows beside your username at the top of each page you visit while signed in. Your
@@ -141,6 +146,10 @@ export function PrivacyPage() {
           their image servers, so they see your IP address when your browser fetches a cover.
         </li>
         <li>
+          <strong>Google Books</strong> supplies many of the books’ descriptions. Carrel’s server asks it for a book’s
+          description by the book’s title and author, but nothing that identifies you.
+        </li>
+        <li>
           <strong>GitHub</strong> hosts the Android app. When you download it or open its release notes, your browser
           fetches them from GitHub, which sees your IP address.
         </li>
@@ -159,10 +168,10 @@ export function PrivacyPage() {
 
       <h2>How long it’s kept</h2>
       <p>
-        Your account, picture, library, reading goals, and imports are kept until you delete your account. Deleting it
-        (in Settings, under Account) removes your account, username, picture, library, reading goals, and imports
-        straight away. You can also remove just your picture there at any time, or delete just your library and imports
-        (under Delete book data) and keep your account. Sign-in records end with each session, and logs are deleted
+        Your account, picture, library, own shelves, reading goals, and imports are kept until you delete your account.
+        Deleting it (in Settings, under Account) removes your account, username, picture, library, own shelves, reading
+        goals, and imports straight away. You can also remove just your picture there at any time, or delete just your
+        library, own shelves, and imports (under Delete book data) and keep your account. Sign-in records end with each session, and logs are deleted
         automatically, after 30 days by default.
       </p>
       {/* "Straight away" holds while the Supabase plan keeps no backups; revisit this if backups are turned on. */}

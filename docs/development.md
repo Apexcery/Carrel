@@ -74,6 +74,10 @@ To try the updater, Carrel Dev reads a test list of releases from `http://localh
 
 Links in Carrel's emails (`/auth/confirm`) open the app when it's installed. Android checks this against `web/public/.well-known/assetlinks.json`, which lists the release key's SHA-256 fingerprint: update it if the key ever changes. Carrel Dev handles the dev project's links (`http://localhost:5173/auth/confirm…`) only when they're sent to it directly, e.g. `adb shell am start -a android.intent.action.VIEW -d "<link>" uk.co.zenithal.carrel.debug`.
 
+## Releasing
+
+A release is a pull request from `dev` into `main`, merged with a merge commit. It adds an entry to `web/src/changelog.ts`, which the website shows at `/changelog`: what changed, written for readers. If `android/` changed, it also bumps the app's version (see above).
+
 ## Database migrations
 
 The API applies any pending migrations when it starts, before it takes requests: locally that's the dev database (the user secret), and in production it happens as each new version deploys. If a migration fails, the new version doesn't start and Cloud Run keeps serving the old one; the failure is in the new revision's logs.
