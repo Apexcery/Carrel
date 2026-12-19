@@ -10,6 +10,18 @@ on:
       - "web/src/**"
       - "web/index.html"
       - "web/screenshots/**"
+      # Pages no screenshot shows, which only the router (App.tsx) imports.
+      - "!web/src/pages/PrivacyPage.tsx"
+      - "!web/src/pages/CopyrightPage.tsx"
+      - "!web/src/pages/ChangelogPage.tsx"
+      - "!web/src/pages/SignInPage.tsx"
+      - "!web/src/pages/SetPasswordPage.tsx"
+      - "!web/src/pages/ConfirmEmailPage.tsx"
+      - "!web/src/pages/ChooseUsernamePage.tsx"
+      - "!web/src/pages/SettingsPage.tsx"
+      - "!web/src/pages/AccountSettings.tsx"
+      - "!web/src/pages/AppearanceSettings.tsx"
+      - "!web/src/pages/ImportExportSettings.tsx"
   workflow_dispatch:
 
 concurrency:

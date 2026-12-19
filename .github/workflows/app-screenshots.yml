@@ -11,7 +11,10 @@ on:
       - "android/app/src/androidTest/**"
       - "android/app/build.gradle.kts"
       - "android/gradle/libs.versions.toml"
-      - "web/screenshots/**"
+      # The fixtures and pictures the app's test uses (not the website's).
+      - "web/screenshots/fixtures.ts"
+      - "web/screenshots/export-fixtures.ts"
+      - "web/screenshots/images/**"
   workflow_dispatch:
 
 concurrency:
