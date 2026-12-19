@@ -1,0 +1,51 @@
+# Takes the README's screenshots of the website (docs/images/web-*.webp) with Playwright, when a pull request into dev
+# changes the website or the screenshot fixtures, and commits any that changed to the branch. Its push doesn't start
+# other workflows (GitHub's rule for its own token), so it can't set itself off again.
+name: Website screenshots
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - "web/src/**"
+      - "web/index.html"
+      - "web/screenshots/**"
+  workflow_dispatch:
+
+concurrency:
+  group: website-screenshots-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    # Branches in this repository only: a fork's can't be pushed to.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Take the screenshots
+        run: npm run screenshots
+
+      - name: Commit any that changed
+        run: |
+          git add ../docs/images
+          if git diff --cached --quiet; then echo "No screenshots changed."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update the website's screenshots"
+          git pull --rebase origin "${{ github.head_ref || github.ref_name }}"
+          git push origin "HEAD:${{ github.head_ref || github.ref_name }}"

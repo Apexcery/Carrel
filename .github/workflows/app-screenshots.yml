@@ -1,0 +1,66 @@
+# Takes the app's screenshots for the website's /android page (web/public/android-screens) on an emulator, when a pull
+# request into dev changes the app's screens or the screenshot fixtures, and commits any that changed to the branch.
+# Its push doesn't start other workflows (GitHub's rule for its own token), so it can't set itself off again.
+name: App screenshots
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - "android/app/src/main/**"
+      - "android/app/src/androidTest/**"
+      - "android/app/build.gradle.kts"
+      - "android/gradle/libs.versions.toml"
+      - "web/screenshots/**"
+  workflow_dispatch:
+
+concurrency:
+  group: app-screenshots-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    # Branches in this repository only: a fork's can't be pushed to.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      # For the fixtures (web/screenshots/export-fixtures.ts), which Node runs as TypeScript.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Take the screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          # 1080×2400 at 420 dpi, the screen the shots are framed for.
+          profile: pixel_6
+          working-directory: android
+          script: ./gradlew updateScreenshots
+
+      - name: Commit any that changed
+        run: |
+          git add web/public/android-screens
+          if git diff --cached --quiet; then echo "No screenshots changed."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update the app's screenshots"
+          git pull --rebase origin "${{ github.head_ref || github.ref_name }}"
+          git push origin "HEAD:${{ github.head_ref || github.ref_name }}"

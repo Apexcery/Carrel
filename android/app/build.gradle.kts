@@ -1,3 +1,5 @@
+import javax.inject.Inject
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -17,6 +19,8 @@ android {
         versionCode = 12
         versionName = "0.10.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The screenshot test saves its pictures with TestStorage, which Gradle copies off the device.
+        testInstrumentationRunnerArguments["useTestStorageService"] = "true"
         buildConfigField("String", "WEBSITE_URL", "\"https://carrel.zenithal.co.uk\"")
     }
 
@@ -58,7 +62,14 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
+        // A debug build for the screenshot test (see updateScreenshots), installed apart from the debug app so the test's
+        // made-up reader never replaces a real sign-in.
+        create("screenshots") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".screenshots"
+        }
     }
+    testBuildType = "screenshots"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -122,4 +133,54 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     testImplementation(libs.junit)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.storage)
+    androidTestImplementation(libs.mockwebserver)
+    androidTestUtil(libs.androidx.test.services)
+}
+
+// The screenshot test's API responses (web/screenshots/fixtures.ts, shared with the website's screenshots) and pictures.
+val webScreenshots = rootProject.layout.projectDirectory.dir("../web/screenshots")
+
+abstract class ExportFixtures : DefaultTask() {
+    @get:InputFiles
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    @TaskAction
+    fun export() {
+        exec.exec { commandLine("node", sources.files.first { it.name == "export-fixtures.ts" }.path, outputDir.file("api.json").get().asFile.path) }
+    }
+}
+
+val exportFixtures = tasks.register<ExportFixtures>("exportScreenshotFixtures") {
+    sources.from(webScreenshots.file("export-fixtures.ts"), webScreenshots.file("fixtures.ts"), webScreenshots.file("../src/types.ts"))
+    outputDir.set(layout.buildDirectory.dir("generated/screenshotFixtures"))
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("screenshots")) { variant ->
+        variant.deviceTests["AndroidTest"]?.sources?.assets?.let { assets ->
+            assets.addGeneratedSourceDirectory(exportFixtures, ExportFixtures::outputDir)
+            assets.addStaticSourceDirectory(webScreenshots.dir("images").asFile.path)
+        }
+    }
+}
+
+// Takes the app's screenshots for the website's /android page on the connected emulator (see docs/development.md).
+tasks.register<Copy>("updateScreenshots") {
+    dependsOn("connectedScreenshotsAndroidTest")
+    from(layout.buildDirectory.dir("outputs/connected_android_test_additional_output")) {
+        include("**/*.webp")
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into(rootProject.layout.projectDirectory.dir("../web/public/android-screens"))
 }
