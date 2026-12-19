@@ -13,9 +13,9 @@ export function CopyrightPage() {
       </header>
 
       <p className="legal-lede">
-        Book covers and descriptions, and authors’ photos and biographies, on Carrel come from Hardcover and Open
-        Library. If you own the copyright in
-        something shown here and don’t want it used, tell us and it will be taken down.
+        Book covers and descriptions, and authors’ photos and biographies, on Carrel come from Hardcover, Open Library,
+        and Google Books. If you own the copyright in something shown here and don’t want it used, tell us and it will
+        be taken down.
       </p>
 
       <h2>Where Carrel’s book information comes from</h2>
@@ -28,8 +28,12 @@ export function CopyrightPage() {
         <a href="https://openlibrary.org" rel="noreferrer">
           Open Library
         </a>
-        , and covers load from their servers. Authors’ photos and biographies come from Hardcover, and photos load from
-        its servers. The only thing readers upload that Carrel shows is their profile picture.
+        , and covers load from their servers. Many descriptions come from{' '}
+        <a href="https://books.google.com" rel="noreferrer">
+          Google Books
+        </a>
+        , and link to the book there. Authors’ photos and biographies come from Hardcover, and photos load from its
+        servers. The only thing readers upload that Carrel shows is their profile picture.
       </p>
 
       <h2>Asking for something to be taken down</h2>
@@ -57,7 +61,7 @@ export function CopyrightPage() {
       <h2>What happens next</h2>
       <p>
         When a complete notice arrives, the material is removed from Carrel promptly. For book information, the source
-        (Hardcover or Open Library) is told, so it can be dealt with there too.
+        (Hardcover, Open Library, or Google Books) is told, so it can be dealt with there too.
       </p>
 
       <h2>If you think something was removed by mistake</h2>

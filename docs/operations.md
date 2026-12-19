@@ -30,7 +30,7 @@ update books set cover_suppressed = true where id = <book id>;
 update books set description_suppressed = true where id = <book id>;
 ```
 
-The book id is the number in the page address, e.g. `/books/20`. A book that only appears in search results has no row yet: open its page once to store it, then set the flag. Tell the source (Hardcover or Open Library) as well.
+The book id is the number in the page address, e.g. `/books/20`. A book that only appears in search results has no row yet: open its page once to store it, then set the flag. Tell the source (Hardcover or Open Library, or Google Books for a description that links there) as well.
 
 An author's photo or bio is hidden the same way, by the Hardcover id in the author page's address (`/authors/hardcover/<id>`). Author pages come live from Hardcover, so the author may not have a row yet; this adds one if needed:
 

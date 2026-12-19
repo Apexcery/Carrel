@@ -8,6 +8,7 @@ import { AppearanceSettings } from './pages/AppearanceSettings'
 import { AuthorPage } from './pages/AuthorPage'
 import { BookPage } from './pages/BookPage'
 import { BookResolver } from './pages/BookResolver'
+import { ChangelogPage } from './pages/ChangelogPage'
 import { ChooseUsernamePage } from './pages/ChooseUsernamePage'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage'
 import { CopyrightPage } from './pages/CopyrightPage'
@@ -74,6 +75,7 @@ function App() {
         <Route path="privacy" element={<PrivacyPage />} />
         <Route path="copyright" element={<CopyrightPage />} />
         <Route path="android" element={<AndroidPage />} />
+        <Route path="changelog" element={<ChangelogPage />} />
         <Route path="reading" element={<ReadingPage />} />
         <Route path="settings" element={<SettingsPage />}>
           <Route index element={<Navigate to={session ? 'account' : 'appearance'} replace />} />

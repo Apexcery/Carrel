@@ -74,6 +74,19 @@ To try the updater, Carrel Dev reads a test list of releases from `http://localh
 
 Links in Carrel's emails (`/auth/confirm`) open the app when it's installed. Android checks this against `web/public/.well-known/assetlinks.json`, which lists the release key's SHA-256 fingerprint: update it if the key ever changes. Carrel Dev handles the dev project's links (`http://localhost:5173/auth/confirm…`) only when they're sent to it directly, e.g. `adb shell am start -a android.intent.action.VIEW -d "<link>" uk.co.zenithal.carrel.debug`.
 
+## Screenshots
+
+The app's screenshots on the website's `/android` page (`web/public/android-screens/`) and the website's in the README (`docs/images/`) are taken automatically, in both themes. A pull request into `dev` that changes the app's or the website's screens takes them again (`.github/workflows/app-screenshots.yml` and `website-screenshots.yml`) and commits any that changed to its branch, so pull before pushing more. Those runs are the ones to keep: emulators and browsers on Windows draw slightly differently, so shots taken locally are for checking, not committing.
+
+Both use the same made-up reader and library, `web/screenshots/fixtures.ts`: the API's responses, typed against `web/src/types.ts` (so `npx tsc -b` notices when the API's shapes change), with public-domain covers in `web/screenshots/images/`. Nothing reaches the real API or Supabase: the API is mocked, and the reader's session is made up and never refreshed. Change the fixtures when a screen needs something they don't have.
+
+- **Website:** `npm run screenshots` in `web` (`web/screenshots/readme.spec.ts`). It starts its own dev server on port 5174.
+- **App:** `./gradlew updateScreenshots` in `android`, with one emulator running (or `ANDROID_SERIAL` set to the one to use). It runs `ScreenshotsTest` (in `android/app/src/androidTest/`) in a build of its own (`uk.co.zenithal.carrel.screenshots`), so it never touches Carrel Dev's sign-in. The test sets the screen to 1080×2400 for the phone shots and 1840×2208 for the two-page spread, uses SystemUI's demo mode for a clean status bar, and puts the emulator's settings back afterwards. It needs Node, which writes the fixtures for it. Start the emulator with `-gpu swiftshader_indirect`: with the computer's own GPU, its colours come out tinted.
+
+## Releasing
+
+A release is a pull request from `dev` into `main`, merged with a merge commit. It adds an entry to `web/src/changelog.ts`, which the website shows at `/changelog`: what changed, written for readers. If `android/` changed, it also bumps the app's version (see above).
+
 ## Database migrations
 
 The API applies any pending migrations when it starts, before it takes requests: locally that's the dev database (the user secret), and in production it happens as each new version deploys. If a migration fails, the new version doesn't start and Cloud Run keeps serving the old one; the failure is in the new revision's logs.

@@ -2,18 +2,30 @@ package uk.co.zenithal.carrel.ui.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,12 +33,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import kotlinx.coroutines.CoroutineScope
@@ -39,10 +52,12 @@ import uk.co.zenithal.carrel.data.LIBRARY_PATH
 import uk.co.zenithal.carrel.data.Loaded
 import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.MAX_SHELF_NAME
+import uk.co.zenithal.carrel.data.ReadingStatus
 import uk.co.zenithal.carrel.data.SHELVES_PATH
 import uk.co.zenithal.carrel.data.contains
 import uk.co.zenithal.carrel.data.onCustomShelf
 import uk.co.zenithal.carrel.ui.Loadable
+import uk.co.zenithal.carrel.ui.components.ErrorNotice
 import uk.co.zenithal.carrel.ui.components.Field
 import uk.co.zenithal.carrel.ui.components.FormMessage
 import uk.co.zenithal.carrel.ui.components.Kicker
@@ -52,45 +67,140 @@ import uk.co.zenithal.carrel.ui.rememberLoaded
 import uk.co.zenithal.carrel.ui.theme.Carrel
 
 /**
- * A book's place on the reader's custom shelves, as the website's picker, whether or not it's in their library: each
- * shelf is a switch that puts the book on it or takes it off, straight away. "New shelf" starts one (private) with the
- * book on it.
- * Without a signal, switching is kept on the phone to send later (see ShelfChanges); a new shelf needs one. Nothing
- * shows until the shelves have loaded.
+ * Where a book is for the signed-in reader, as the website's picker: one button showing its status (none until it's in
+ * the library) and the custom shelves it's on, opening a sheet to change them. Each choice saves straight away; custom
+ * shelves work whether or not the book is in the library. Searching the shelves for a name that isn't one offers a new
+ * shelf (private) with the book on it.
+ * Without a signal, putting the book on a shelf or taking it off is kept on the phone to send later (see ShelfChanges);
+ * a new shelf needs one. Choosing Read closes the sheet, since the panel then opens the finished sheet.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomShelfPicker(book: BookDetail) {
+fun ShelfPicker(book: BookDetail, status: ReadingStatus?, statusEnabled: Boolean, onStatus: (ReadingStatus) -> Unit) {
     val container = LocalContainer.current
-    val shelves = rememberLoaded(SHELVES_PATH, CustomShelvesSerializer).loaded.data ?: return
+    val colors = Carrel.colors
+    val loadable = rememberLoaded(SHELVES_PATH, CustomShelvesSerializer)
+    val shelves = loadable.loaded.data
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var naming by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     fun change(action: suspend () -> Unit, onDone: () -> Unit = {}) = scope.change({ busy = it }, { error = it }, action, onDone)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FieldLabel("Your shelves")
-        if (shelves.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shelves.forEach { shelf ->
-                    val on = book.id in shelf
-                    ShelfChip(shelf.name, on, enabled = !busy) { change({ container.shelves.setOn(shelf, book, !on) }) }
-                }
+    val label = listOfNotNull(
+        status?.label ?: "Choose a status",
+        shelves.orEmpty().filter { book.id in it }.joinToString(", ") { it.name }.ifEmpty { null },
+    ).joinToString(" · ")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, colors.ruleStrong, RoundedCornerShape(2.dp))
+            .clickable(onClickLabel = "Choose status and shelves", role = Role.Button) {
+                // Each opening starts the search over.
+                query = ""
+                error = null
+                open = true
             }
-        }
-        LinkButton("New shelf", {
-            error = null
-            naming = true
-        })
-        if (!naming) error?.let { FormMessage(it, Tone.Error) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            label,
+            style = Carrel.type.mono.copy(letterSpacing = 0.04.em),
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text("▾", style = Carrel.type.mono, color = colors.inkSoft)
     }
 
-    if (naming) {
-        NameDialog("", "Add", busy, error, { name -> change({ container.shelves.create(name.trim(), book.id) }) { naming = false } }) {
-            error = null
-            naming = false
+    if (!open) return
+    val name = query.trim()
+    val terms = name.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val matches = shelves.orEmpty().filter { shelf -> terms.all { it in shelf.name.lowercase() } }
+    val canCreate = shelves != null && name.isNotEmpty() && shelves.none { it.name.equals(name, ignoreCase = true) }
+    val create = { if (canCreate && !busy) change({ container.shelves.create(name, book.id) }) { query = "" } }
+
+    ModalBottomSheet(
+        onDismissRequest = { open = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.paper,
+    ) {
+        LazyColumn(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item { GroupHeading("Status") }
+            items(ReadingStatus.entries) { choice ->
+                PickerRow(choice.label, choice == status, radio = true, enabled = statusEnabled) {
+                    onStatus(choice)
+                    if (choice == ReadingStatus.Read) open = false
+                }
+            }
+            item { GroupHeading("Your shelves") }
+            if (shelves == null) {
+                item { loadable.loaded.error?.let { ErrorNotice(it.message.orEmpty(), loadable.retry) } }
+            } else {
+                item {
+                    Field(
+                        if (shelves.isEmpty()) "Name a new shelf" else "Search or name a new shelf",
+                        query,
+                        { if (it.length <= MAX_SHELF_NAME) query = it },
+                        Modifier.padding(bottom = 8.dp),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        onDone = create,
+                    )
+                }
+                items(matches, key = { it.id }) { shelf ->
+                    val on = book.id in shelf
+                    PickerRow(shelf.name, on, radio = false, enabled = !busy) { change({ container.shelves.setOn(shelf, book, !on) }) }
+                }
+                if (canCreate) {
+                    item { LinkButton(if (busy) "Adding…" else "New shelf “$name”", create, Modifier.padding(vertical = 8.dp)) }
+                }
+            }
+            error?.let { item { FormMessage(it, Tone.Error) } }
         }
+    }
+}
+
+/** A group's heading in the picker's sheet, as the edition chooser's. */
+@Composable
+private fun GroupHeading(text: String) {
+    Text(
+        text.uppercase(),
+        style = Carrel.type.monoMedium.copy(letterSpacing = 0.12.em),
+        color = Carrel.colors.accent,
+        modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+    )
+}
+
+/** A status to choose (a radio) or a shelf to tick (a checkbox), in the site accent. */
+@Composable
+private fun PickerRow(label: String, chosen: Boolean, radio: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = Carrel.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (radio) Modifier.selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+                else Modifier.toggleable(chosen, enabled = enabled, role = Role.Checkbox) { onClick() },
+            )
+            .alpha(if (enabled) 1f else 0.6f)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (radio) {
+            RadioButton(chosen, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = colors.accent, unselectedColor = colors.ruleStrong))
+        } else {
+            Checkbox(
+                chosen,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(checkedColor = colors.accent, uncheckedColor = colors.ruleStrong, checkmarkColor = colors.onAccent),
+            )
+        }
+        Text(label, style = Carrel.type.body, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -228,23 +338,5 @@ private fun NameDialog(initial: String, confirm: String, busy: Boolean, error: S
         },
         confirmButton = { LinkButton(if (busy) "Saving…" else confirm, save, Modifier.padding(horizontal = 8.dp), color = colors.ink) },
         dismissButton = { LinkButton("Cancel", onClose, Modifier.padding(horizontal = 8.dp)) },
-    )
-}
-
-/** A shelf as a switch, in the style of Choices: bordered mono, filled with the accent while the book is on it. */
-@Composable
-private fun ShelfChip(label: String, on: Boolean, enabled: Boolean, onToggle: () -> Unit) {
-    val colors = Carrel.colors
-    val shape = RoundedCornerShape(2.dp)
-    Text(
-        label,
-        style = Carrel.type.mono.copy(letterSpacing = 0.04.em),
-        color = if (on) colors.onAccent else colors.inkSoft,
-        modifier = Modifier
-            .alpha(if (enabled) 1f else 0.6f)
-            .border(1.dp, if (on) colors.accent else colors.ruleStrong, shape)
-            .background(if (on) colors.accent else Color.Transparent, shape)
-            .toggleable(value = on, enabled = enabled, role = Role.Checkbox) { onToggle() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }
