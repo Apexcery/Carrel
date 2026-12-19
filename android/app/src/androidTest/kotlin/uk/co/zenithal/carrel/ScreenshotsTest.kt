@@ -112,9 +112,6 @@ class ScreenshotsTest {
     fun takeScreenshots() {
         for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
             val suffix = theme.name.lowercase()
-            // Each pass starts with nothing saved, as after signing in. Otherwise the Finished sheet's Next in the series
-            // comes saved from the first pass, shows as the sheet opens, and leaves the sheet too low (#162).
-            runBlocking { container.store.clear() }
             container.appearance.setTheme(theme)
             shell("cmd uimode night ${if (theme == ThemeChoice.Dark) "yes" else "no"}")
             screenSize(PHONE_SIZE, PHONE_DENSITY)
