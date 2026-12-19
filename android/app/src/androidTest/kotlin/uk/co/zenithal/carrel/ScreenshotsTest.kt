@@ -124,7 +124,8 @@ class ScreenshotsTest {
                 scroll(1400)
                 scroll(700)
             }
-            shoot("finished-$suffix", Intent(app, MainActivity::class.java).putExtra(MainActivity.FINISHED_BOOK, 1L))
+            // Dragged up: the sheet sometimes opens too low, when Next in the series loads after it has measured itself.
+            shoot("finished-$suffix", Intent(app, MainActivity::class.java).putExtra(MainActivity.FINISHED_BOOK, 1L)) { scroll(800) }
             read("reader-$suffix", PHONE_SCALE)
             screenSize(UNFOLDED_SIZE, UNFOLDED_DENSITY)
             read("spread-$suffix", UNFOLDED_SCALE, controls = false)
