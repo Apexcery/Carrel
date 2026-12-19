@@ -6,6 +6,16 @@ export type Release = { date: string; android?: string; changes: string[] }
 
 export const CHANGELOG: Release[] = [
   {
+    date: '2026-12-19',
+    android: '0.11.0',
+    changes: [
+      'Your book’s status and shelves are now one button, on the website and in the app. It opens a list you can search, and you can make a new shelf from it.',
+      'Long usernames stay on one line on profiles.',
+      'Fixed the app’s Finished sheet sometimes opening too low, with the rating cut off.',
+      'This What’s new page, linked from the footer and Settings.',
+    ],
+  },
+  {
     date: '2026-12-02',
     android: '0.10.0',
     changes: [
