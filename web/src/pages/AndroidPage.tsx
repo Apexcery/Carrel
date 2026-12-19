@@ -17,7 +17,10 @@ const RELEASES_API = 'https://api.github.com/repos/Apexcery/Carrel/releases?per_
 
 type Theme = 'light' | 'dark'
 
-/** Screenshots in public/android-screens, each taken in both themes as {name}-{theme}.webp. */
+/**
+ * Screenshots in public/android-screens, each taken in both themes as {name}-{theme}.webp by the app's screenshot test
+ * (see docs/development.md), which needs to know of any added here.
+ */
 const SHOTS = [
   { name: 'home', caption: 'For you: suggestions from what you’ve read', width: 540, height: 1200 },
   { name: 'book', caption: 'A book’s page, with your shelf and rating', width: 540, height: 1200 },

@@ -66,7 +66,15 @@ fun FinishedSheet(book: BookDetail, openBook: (path: String) -> Unit, onClose: (
     val colors = Carrel.colors
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
-    val items = rememberLoaded(LIBRARY_PATH, LibrarySerializer).loaded.data
+    val library = rememberLoaded(LIBRARY_PATH, LibrarySerializer).loaded
+    // The main series comes first (see the API's BookService).
+    val main = book.series.firstOrNull()?.takeIf { it.hardcoverId != null && it.position != null }
+    val series = rememberLoaded(main?.let { "/series/hardcover/${it.hardcoverId}" }, SeriesDetail.serializer()).loaded
+    // Opened once what it shows has loaded (or failed to): the sheet keeps the place it opened at, so anything arriving
+    // later would be cut off below the screen. Whether to ask for a rating, and which book is next, need the library too.
+    val ready = (library.data != null || library.error != null) && (main == null || series.data != null || series.error != null)
+    if (!ready) return
+    val items = library.data
     val entry = items?.firstOrNull { it.book.id == book.id }?.entry
     // Taken as the sheet opens, so the rating stays after it's chosen, and the next book after it's added.
     val unrated = remember { entry?.rating == null }
@@ -105,7 +113,7 @@ fun FinishedSheet(book: BookDetail, openBook: (path: String) -> Unit, onClose: (
                         ratingError?.let { FormMessage(it, Tone.Error) }
                     }
                 }
-                NextInSeries(book, owned, openBook)
+                if (main != null && series.data != null) NextInSeries(series.data, main.position!!, owned, openBook)
                 LinkButton("Done", onClose)
             }
             Confetti(Modifier.fillMaxWidth().height(220.dp))
@@ -115,14 +123,11 @@ fun FinishedSheet(book: BookDetail, openBook: (path: String) -> Unit, onClose: (
 
 /** The book after this one in its main series, if the reader hasn't got it, with a button to add it to Want to read. */
 @Composable
-private fun NextInSeries(book: BookDetail, owned: Set<Long>, openBook: (String) -> Unit) {
+private fun NextInSeries(series: SeriesDetail, position: Double, owned: Set<Long>, openBook: (String) -> Unit) {
     val colors = Carrel.colors
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
-    // The main series comes first (see the API's BookService).
-    val main = book.series.firstOrNull()?.takeIf { it.hardcoverId != null && it.position != null }
-    val series = rememberLoaded(main?.let { "/series/hardcover/${it.hardcoverId}" }, SeriesDetail.serializer()).loaded.data
-    val next: SeriesBook = series?.let { nextInSeries(it, main!!.position!!, owned) } ?: return
+    val next: SeriesBook = nextInSeries(series, position, owned) ?: return
     var adding by remember { mutableStateOf(false) }
     var added by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

@@ -9,6 +9,8 @@ lerna-debug.log*
 
 node_modules
 dist
+# Playwright's output from npm run screenshots
+test-results
 dist-ssr
 *.local
 
