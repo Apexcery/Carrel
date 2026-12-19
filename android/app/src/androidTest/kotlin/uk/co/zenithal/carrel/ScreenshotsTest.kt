@@ -112,6 +112,9 @@ class ScreenshotsTest {
     fun takeScreenshots() {
         for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
             val suffix = theme.name.lowercase()
+            // Each pass starts with nothing saved, as after signing in. Otherwise the Finished sheet's Next in the series
+            // comes saved from the first pass, shows as the sheet opens, and leaves the sheet too low (#162).
+            runBlocking { container.store.clear() }
             container.appearance.setTheme(theme)
             shell("cmd uimode night ${if (theme == ThemeChoice.Dark) "yes" else "no"}")
             screenSize(PHONE_SIZE, PHONE_DENSITY)
@@ -124,8 +127,7 @@ class ScreenshotsTest {
                 scroll(1400)
                 scroll(700)
             }
-            // Dragged up: the sheet sometimes opens too low, when Next in the series loads after it has measured itself.
-            shoot("finished-$suffix", Intent(app, MainActivity::class.java).putExtra(MainActivity.FINISHED_BOOK, 1L)) { scroll(800) }
+            shoot("finished-$suffix", Intent(app, MainActivity::class.java).putExtra(MainActivity.FINISHED_BOOK, 1L))
             read("reader-$suffix", PHONE_SCALE)
             screenSize(UNFOLDED_SIZE, UNFOLDED_DENSITY)
             read("spread-$suffix", UNFOLDED_SCALE, controls = false)
