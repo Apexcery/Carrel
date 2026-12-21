@@ -25,6 +25,27 @@ public class LibraryEntry
     /// <summary>Progress normalised to 0-100, for sorting and progress bars.</summary>
     public decimal? ProgressPercent { get; set; }
 
+    /// <summary>The reader's review: plain text with line breaks. Null without one.</summary>
+    public string? Review { get; set; }
+    public bool ReviewContainsSpoilers { get; set; }
+
+    /// <summary>Only the reader sees it, even on a public profile.</summary>
+    public bool ReviewIsPrivate { get; set; }
+
+    /// <summary>
+    /// Hidden from everyone but the reader after a takedown, set by hand (see docs/operations.md). The reader's own edits
+    /// leave it set.
+    /// </summary>
+    public bool ReviewHidden { get; set; }
+
+    /// <summary>When the review was first written (from the export's dates, for an imported one); null without a review.</summary>
+    public DateTimeOffset? ReviewedAt { get; set; }
+
+    /// <summary>When its text last changed after it was first written; null if it never has.</summary>
+    public DateTimeOffset? ReviewEditedAt { get; set; }
+
+    public const int MaxReviewLength = 20_000;
+
     /// <summary>When the book was added; kept from the source when importing.</summary>
     public DateTimeOffset AddedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

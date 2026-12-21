@@ -59,3 +59,15 @@ update profiles set avatar_path = null where lower(username) = lower('<username>
 ```
 
 The reader can upload another picture afterwards.
+
+A review is hidden rather than deleted, so it can be put back if the report doesn't stand. Reviews are reported by email (the Report link on every review someone else wrote), which names the reader and the book page, `/books/<book id>`:
+
+```sql
+update library_entries set review_hidden = true
+where book_id = <book id>
+  and user_id = (select user_id from profiles where lower(username) = lower('<username>'));
+```
+
+The review disappears from the reader's profile and reviews page for everyone else straight away, and the API never sends it to anyone but the reader, who still sees it in their own library. Editing or deleting and rewriting it doesn't clear the flag, but removing the book from their library and adding it again starts a new entry without it, so check again if the same report comes back. To put it back, set `review_hidden = false` the same way.
+
+Slurs and strong swearing are masked with asterisks in the reviews other readers see. The words are listed in `api/Carrel.Api/Library/WordFilter.cs`; the stored review isn't changed, so a change to the list applies to every review once it's deployed. Avoid words with an ordinary meaning, such as a book's subject or an author's name.

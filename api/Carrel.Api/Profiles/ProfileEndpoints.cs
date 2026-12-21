@@ -227,9 +227,10 @@ public static partial class ProfileEndpoints
                 {
                     return Results.NotFound();
                 }
+                // Private reviews are the reader's alone, whoever else can see the profile.
+                var entries = isOwn ? await library.ListAsync(profile.UserId, ct) : await library.ListForVisitorAsync(profile.UserId, ct);
                 return Results.Ok(new ReaderDto(profile.Username, profile.IsPublic, pictures.PublicUrl(profile.AvatarPath),
-                    await GoalsAsync(profile.UserId, db, ct), await library.ListAsync(profile.UserId, ct),
-                    await CustomShelfEndpoints.PublicAsync(profile.UserId, db, ct)));
+                    await GoalsAsync(profile.UserId, db, ct), entries, await CustomShelfEndpoints.PublicAsync(profile.UserId, db, ct)));
             })
             .AllowAnonymous()
             .RequireRateLimiting(ReadersRateLimit);

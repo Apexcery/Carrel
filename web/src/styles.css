@@ -1730,6 +1730,61 @@ a.primary-button:hover {
   margin-left: auto;
 }
 
+/* The reader's review (book page), and its form. */
+.review-box {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.review-form {
+  justify-items: stretch;
+}
+
+.review-form textarea {
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper);
+  padding: 0.5em 0.7em;
+  font-size: var(--text-body);
+  line-height: 1.5;
+  resize: vertical;
+  width: 100%;
+}
+
+.review-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.review-ticks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+}
+
+.review-ticks input {
+  accent-color: var(--accent);
+}
+
+/* Dates, rating, and the reader's own Private and Contains spoilers notes, on one line where they fit. */
+.review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--ink-soft);
+}
+
+/* Plain text, with the reader's own line breaks. */
+.review-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
 /* Status and custom shelves (book page): one button showing both, opening a panel of radios and ticks. */
 .shelf-picker {
   min-width: 0;
@@ -2665,6 +2720,73 @@ a.primary-button:hover {
    screenful. */
 .profile-shelves .shelf-strip {
   flex-shrink: 0;
+}
+
+/* ---------- Reviews (profile and /@username/reviews) ---------- */
+
+.profile-reviews {
+  margin-top: 48px;
+  max-width: 760px;
+}
+
+.review-list {
+  display: grid;
+  gap: 28px;
+}
+
+.shelf-page .review-list {
+  max-width: 760px;
+}
+
+.review-card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.review-card + .review-card {
+  padding-top: 28px;
+  border-top: 1px solid var(--rule);
+}
+
+.review-card-body {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.review-card-title {
+  font-family: var(--font-display);
+  font-size: var(--text-heading);
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.review-card-title a {
+  text-decoration: none;
+}
+
+.review-card-title a:hover {
+  color: var(--accent);
+}
+
+.review-card-byline {
+  color: var(--ink-soft);
+}
+
+.review-card-body .review-text,
+.review-card-body .review-spoiler {
+  margin-top: 6px;
+}
+
+.review-report {
+  color: var(--ink-faint);
+}
+
+.review-all {
+  display: inline-block;
+  margin-top: 22px;
 }
 
 

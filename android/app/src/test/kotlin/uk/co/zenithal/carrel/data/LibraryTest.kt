@@ -84,4 +84,58 @@ class LibraryTest {
         val saved = entry.applied(entry.toRequest().copy(reads = reads), changedAt, 200)
         assertEquals(listOf(5L, -1L), saved.reads.map { it.id })
     }
+
+    private val review = Review("Loved it.\nWould read again.", containsSpoilers = false, isPrivate = false, reviewedAt = "2026-09-20T10:00:00Z")
+
+    @Test
+    fun `a save without a review doesn't send one, so the API keeps it`() {
+        val json = encode(entry.copy(review = review).toRequest().copy(rating = 4.0))
+        assertFalse(json, "\"review\"" in json)
+    }
+
+    @Test
+    fun `removing a review sends empty text`() {
+        val json = encode(request.copy(review = ReviewInput("")))
+        assertTrue(json, "\"review\":{\"text\":\"\"}" in json)
+    }
+
+    @Test
+    fun `a review written offline is dated when it was written`() {
+        val saved = entry.applied(entry.toRequest().copy(review = ReviewInput("  Loved it.\r\nSo good.  ", isPrivate = true)), changedAt, 200)
+        assertEquals(Review("Loved it.\nSo good.", containsSpoilers = false, isPrivate = true, reviewedAt = changedAt), saved.review)
+    }
+
+    @Test
+    fun `editing a review offline dates the edit, but changing only its ticks doesn't`() {
+        val reviewed = entry.copy(review = review)
+        val ticked = reviewed.applied(reviewed.toRequest().copy(review = ReviewInput(review.text, containsSpoilers = true)), changedAt, 200)
+        assertEquals(review.copy(containsSpoilers = true), ticked.review)
+        val edited = reviewed.applied(reviewed.toRequest().copy(review = ReviewInput("Changed my mind.")), changedAt, 200)
+        assertEquals(review.copy(text = "Changed my mind.", editedAt = changedAt), edited.review)
+    }
+
+    @Test
+    fun `other changes offline keep the review, and empty text removes it`() {
+        val reviewed = entry.copy(review = review)
+        assertEquals(review, reviewed.applied(reviewed.toRequest().copy(rating = 3.0), changedAt, 200).review)
+        assertNull(reviewed.applied(reviewed.toRequest().copy(review = ReviewInput(" \n ")), changedAt, 200).review)
+    }
+
+    @Test
+    fun `entries and saves from before reviews still read`() {
+        val saved = """{"status":"reading","editionId":null,"rating":null,"progressUnit":null,"progressValue":null,"today":"2026-10-07"}"""
+        assertNull(CarrelJson.decodeFromString(SaveEntryRequest.serializer(), saved).review)
+        val old = """{"id":1,"bookId":7,"status":"read","rating":4.0,"editionId":null,"progressUnit":null,"progressValue":null,""" +
+            """"progressPercent":100,"progressTotal":null,"addedAt":"2026-09-01T10:00:00Z","updatedAt":"2026-09-01T10:00:00Z","reads":[]}"""
+        assertNull(CarrelJson.decodeFromString(LibraryEntry.serializer(), old).review)
+    }
+
+    @Test
+    fun `reviews list newest first`() {
+        val book = LibraryBook(7, null, "A Book", emptyList(), null, null, null, null, null, null)
+        val older = LibraryItem(entry.copy(id = 1, review = review), book)
+        val newer = LibraryItem(entry.copy(id = 2, review = review.copy(reviewedAt = "2026-10-01T09:00:00+00:00")), book.copy(id = 8))
+        val unreviewed = LibraryItem(entry.copy(id = 3), book.copy(id = 9))
+        assertEquals(listOf(2L, 1L), reviewedItems(listOf(older, unreviewed, newer)).map { it.first.entry.id })
+    }
 }

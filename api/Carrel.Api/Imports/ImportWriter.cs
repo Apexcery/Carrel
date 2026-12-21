@@ -145,6 +145,8 @@ public static class ImportWriter
         entry.AddedAt = Earliest(rows) ?? DateTimeOffset.UtcNow;
         RestoreProgress(entry, rows, editions);
         ApplyProgress(entry);
+        // Unlike a rating, a review the rows don't have stays: it's the reader's own writing.
+        ApplyReview(entry, rows);
         entry.UpdatedAt = LastActivity(entry);
     }
 
@@ -165,7 +167,28 @@ public static class ImportWriter
             RestoreProgress(entry, rows, editions);
         }
         ApplyProgress(entry);
+        if (entry.Review is null)
+        {
+            ApplyReview(entry, rows);
+        }
         entry.UpdatedAt = LastActivity(entry);
+    }
+
+    /// <summary>
+    /// The rows' review, if they have one. Goodreads and StoryGraph don't date reviews, so one from them is dated by the
+    /// reader's last activity with the book rather than the day of the import.
+    /// </summary>
+    private static void ApplyReview(LibraryEntry entry, List<ImportItem> rows)
+    {
+        if (rows.FirstOrDefault(r => r.Review is not null) is not { } row)
+        {
+            return;
+        }
+        entry.Review = row.Review;
+        entry.ReviewContainsSpoilers = row.ReviewContainsSpoilers;
+        entry.ReviewIsPrivate = row.ReviewIsPrivate;
+        entry.ReviewedAt = row.ReviewedAt ?? LastActivity(entry);
+        entry.ReviewEditedAt = row.ReviewEditedAt;
     }
 
     /// <summary>

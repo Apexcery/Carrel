@@ -23,6 +23,8 @@ sealed interface Destination {
     data class ReaderShelf(val username: String, val status: ReadingStatus) : Destination
     /** A reader's Year in Review, /@reader/year. */
     data class YearReview(val username: String) : Destination
+    /** A reader's reviews, /@reader/reviews. */
+    data class Reviews(val username: String) : Destination
     /** A reader's custom shelf, /@reader/shelves/custom/12. */
     data class ReaderCustomShelf(val username: String, val id: Long) : Destination
     /** The signed-in reader's shelf at its old address, /shelves/read. */
@@ -66,6 +68,7 @@ fun linkDestination(url: String, hosts: Set<String>): Destination? {
             when {
                 parts.size == 1 -> Destination.Reader(username)
                 parts.size == 2 && parts[1] == "year" -> Destination.YearReview(username)
+                parts.size == 2 && parts[1] == "reviews" -> Destination.Reviews(username)
                 parts.size == 3 && parts[1] == "shelves" -> ReadingStatus.fromSlug(parts[2])?.let { Destination.ReaderShelf(username, it) }
                 parts.size == 4 && parts[1] == "shelves" && parts[2] == "custom" && DIGITS.matches(parts[3]) ->
                     Destination.ReaderCustomShelf(username, parts[3].toLong())

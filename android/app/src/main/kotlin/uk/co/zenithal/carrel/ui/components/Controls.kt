@@ -123,6 +123,8 @@ fun Field(
     /** What the keyboard's Done (or Search, or Go) key does, e.g. submitting the form. */
     onDone: (() -> Unit)? = null,
     enabled: Boolean = true,
+    /** More than one makes room for that many lines at least, with line breaks. */
+    lines: Int = 1,
 ) {
     val colors = Carrel.colors
     val interaction = remember { MutableInteractionSource() }
@@ -133,7 +135,8 @@ fun Field(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            singleLine = true,
+            singleLine = lines == 1,
+            minLines = lines,
             textStyle = Carrel.type.body.copy(color = colors.ink),
             cursorBrush = SolidColor(colors.accent),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,

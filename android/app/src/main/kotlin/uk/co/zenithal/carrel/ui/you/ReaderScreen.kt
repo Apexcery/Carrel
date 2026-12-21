@@ -37,10 +37,16 @@ private val SHELVES = listOf(ReadingStatus.Reading, ReadingStatus.Paused, Readin
 
 /**
  * Another reader's profile (the website's /@username), opened from a link: read-only, as anyone sees it there, with
- * their public custom shelves after the rest.
+ * their public custom shelves after the rest, then their public reviews.
  */
 @Composable
-fun ReaderScreen(username: String, openBook: (path: String) -> Unit, openShelf: (ReadingStatus) -> Unit, openCustomShelf: (Long) -> Unit) {
+fun ReaderScreen(
+    username: String,
+    openBook: (path: String) -> Unit,
+    openShelf: (ReadingStatus) -> Unit,
+    openReviews: () -> Unit,
+    openCustomShelf: (Long) -> Unit,
+) {
     val reader = rememberLoaded("/readers/$username", Reader.serializer())
     val data = reader.loaded.data
     val colors = Carrel.colors
@@ -81,6 +87,7 @@ fun ReaderScreen(username: String, openBook: (path: String) -> Unit, openShelf: 
                             CoverShelf(shelf.name, items, openBook, { openCustomShelf(shelf.id) })
                         }
                     }
+                    ProfileReviews(data.library, owner = data.username, openBook, openReviews)
                 }
                 val year = LocalDateTime.now().year
                 ReadingGoal(data.library, data.goals, year, owner = data.username)

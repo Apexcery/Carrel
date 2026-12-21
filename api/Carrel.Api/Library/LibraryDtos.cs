@@ -15,9 +15,13 @@ public record LibraryEntryDto(
     int? ProgressTotal, // Pages or seconds in the edition used for progress, when known.
     DateTimeOffset AddedAt,
     DateTimeOffset UpdatedAt,
-    ReadDto[] Reads);
+    ReadDto[] Reads,
+    ReviewDto? Review);
 
 public record ReadDto(long Id, DateOnly? StartedOn, DateOnly? FinishedOn, bool FinishedDateUnknown);
+
+/// <summary>The reader's review. <paramref name="EditedAt"/> is when its text last changed, if it has since it was written.</summary>
+public record ReviewDto(string Text, bool ContainsSpoilers, bool IsPrivate, DateTimeOffset ReviewedAt, DateTimeOffset? EditedAt);
 
 /// <summary>A library entry with enough of its book to show on a shelf.</summary>
 public record LibraryItemDto(LibraryEntryDto Entry, LibraryBookDto Book);
@@ -40,7 +44,8 @@ public record LibraryBookDto(
 /// history: reads with an id are updated, reads without one are added, and reads left out are deleted.
 /// <paramref name="ChangedAt"/> is when the change was made, for one the app saved while offline and sends later: it's
 /// turned away if the entry has changed or been removed since (the newer change wins), and becomes the entry's last
-/// update.
+/// update. <paramref name="Review"/>, when given, replaces the review; left out, the review stays as it is, so saves
+/// from apps that don't know about reviews keep it.
 /// </summary>
 public record SaveEntryRequest(
     ReadingStatus Status,
@@ -50,7 +55,11 @@ public record SaveEntryRequest(
     decimal? ProgressValue,
     DateOnly? Today,
     ReadInput[]? Reads = null,
-    DateTimeOffset? ChangedAt = null);
+    DateTimeOffset? ChangedAt = null,
+    ReviewInput? Review = null);
+
+/// <summary>The review to keep; empty text removes it.</summary>
+public record ReviewInput(string? Text, bool ContainsSpoilers = false, bool IsPrivate = false);
 
 /// <summary>Where the reader is in a book they're reading in the app: a Readium Locator (JSON) and how far through, 0 to 1.</summary>
 public record ReadingPositionDto(string Locator, decimal Progression, DateTimeOffset UpdatedAt);

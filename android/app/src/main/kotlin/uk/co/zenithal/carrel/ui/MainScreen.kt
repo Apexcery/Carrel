@@ -67,6 +67,7 @@ import uk.co.zenithal.carrel.ui.you.ProfileSection
 import uk.co.zenithal.carrel.ui.you.ReaderCustomShelfScreen
 import uk.co.zenithal.carrel.ui.you.ReaderScreen
 import uk.co.zenithal.carrel.ui.you.ReaderShelfScreen
+import uk.co.zenithal.carrel.ui.you.ReviewsScreen
 import uk.co.zenithal.carrel.ui.you.YearReviewScreen
 import uk.co.zenithal.carrel.ui.library.CustomShelfScreen
 import uk.co.zenithal.carrel.ui.library.LibraryScreen
@@ -126,6 +127,8 @@ import kotlin.reflect.KClass
 @Serializable data class ReaderCustomShelfRoute(val username: String, val id: Long)
 /** Anyone's Year in Review, the signed-in reader's own included. */
 @Serializable data class YearReviewRoute(val username: String)
+
+@Serializable data class ReviewsRoute(val username: String)
 /** A shared or scanned book's ISBN, looked up, then the book opens; or a search for `fallback` (if any) when no book has it. */
 @Serializable data class FindBookRoute(val isbn: String, val fallback: String)
 /** Reading in Carrel (the Home button): first carrying on with the last book, with `resume`. */
@@ -191,6 +194,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
             is Destination.ReaderShelf ->
                 if (own(destination.username)) nav.navigate(ShelfRoute(destination.status.slug)) else nav.navigate(ReaderShelfRoute(destination.username, destination.status.slug))
             is Destination.YearReview -> nav.navigate(YearReviewRoute(destination.username))
+            is Destination.Reviews -> nav.navigate(ReviewsRoute(destination.username))
             is Destination.ReaderCustomShelf ->
                 if (own(destination.username)) nav.navigate(CustomShelfRoute(destination.id)) else nav.navigate(ReaderCustomShelfRoute(destination.username, destination.id))
             is Destination.OwnShelf -> if (profile != null) nav.navigate(ShelfRoute(destination.status.slug)) else openTab(nav, LibraryRoute)
@@ -284,7 +288,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
             }
             composable<ReaderRoute> { backStackEntry ->
                 val username = backStackEntry.toRoute<ReaderRoute>().username
-                ReaderScreen(username, openBook, { status -> nav.navigate(ReaderShelfRoute(username, status.slug)) }) { id ->
+                ReaderScreen(username, openBook, { status -> nav.navigate(ReaderShelfRoute(username, status.slug)) }, { nav.navigate(ReviewsRoute(username)) }) { id ->
                     nav.navigate(ReaderCustomShelfRoute(username, id))
                 }
             }
@@ -298,6 +302,9 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
             }
             composable<YearReviewRoute> { backStackEntry ->
                 YearReviewScreen(backStackEntry.toRoute<YearReviewRoute>().username, profile, openBook)
+            }
+            composable<ReviewsRoute> { backStackEntry ->
+                ReviewsScreen(backStackEntry.toRoute<ReviewsRoute>().username, profile, openBook)
             }
             composable<FindBookRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<FindBookRoute>()
@@ -359,7 +366,15 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
             }
             composable<YouRoute> {
                 TabPage {
-                    YouPage(session, profile, signIn, openLegal, { username -> nav.navigate(YearReviewRoute(username)) }) { nav.navigate(SettingsRoute) }
+                    YouPage(
+                        session,
+                        profile,
+                        signIn,
+                        openLegal,
+                        { username -> nav.navigate(YearReviewRoute(username)) },
+                        openBook,
+                        { username -> nav.navigate(ReviewsRoute(username)) },
+                    ) { nav.navigate(SettingsRoute) }
                 }
             }
             composable<SettingsRoute> {
@@ -479,11 +494,13 @@ private fun YouPage(
     signIn: (SignInMode) -> Unit,
     openLegal: (String) -> Unit,
     openYearReview: (username: String) -> Unit,
+    openBook: (path: String) -> Unit,
+    openReviews: (username: String) -> Unit,
     openSettings: () -> Unit,
 ) {
     val colors = Carrel.colors
     if (profile != null && session is Session.SignedIn) {
-        ProfileSection(profile, { profile.username?.let(openYearReview) }, openSettings)
+        ProfileSection(profile, { profile.username?.let(openYearReview) }, openBook, { profile.username?.let(openReviews) }, openSettings)
     } else {
         // Appearance is in Settings, and needs no account.
         Box(Modifier.fillMaxWidth()) {

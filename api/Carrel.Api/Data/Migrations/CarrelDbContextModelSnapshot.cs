@@ -495,6 +495,26 @@ namespace Carrel.Api.Data.Migrations
                         .HasColumnType("numeric(2,1)")
                         .HasColumnName("rating");
 
+                    b.Property<string>("Review")
+                        .HasColumnType("text")
+                        .HasColumnName("review");
+
+                    b.Property<bool>("ReviewContainsSpoilers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_contains_spoilers");
+
+                    b.Property<DateTimeOffset?>("ReviewEditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_edited_at");
+
+                    b.Property<bool>("ReviewIsPrivate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_is_private");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
                     b.Property<int>("Row")
                         .HasColumnType("integer")
                         .HasColumnName("row");
@@ -589,6 +609,30 @@ namespace Carrel.Api.Data.Migrations
                         .HasColumnType("numeric(2,1)")
                         .HasColumnName("rating");
 
+                    b.Property<string>("Review")
+                        .HasColumnType("text")
+                        .HasColumnName("review");
+
+                    b.Property<bool>("ReviewContainsSpoilers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_contains_spoilers");
+
+                    b.Property<DateTimeOffset?>("ReviewEditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_edited_at");
+
+                    b.Property<bool>("ReviewHidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_hidden");
+
+                    b.Property<bool>("ReviewIsPrivate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_is_private");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -617,6 +661,10 @@ namespace Carrel.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_library_entries_user_id_book_id");
 
+                    b.HasIndex("UserId", "ReviewedAt")
+                        .HasDatabaseName("ix_library_entries_user_id_reviewed_at")
+                        .HasFilter("reviewed_at is not null");
+
                     b.HasIndex("UserId", "Status")
                         .HasDatabaseName("ix_library_entries_user_id_status");
 
@@ -631,6 +679,8 @@ namespace Carrel.Api.Data.Migrations
                             t.HasCheckConstraint("ck_library_entries_progress_value", "progress_value >= 0");
 
                             t.HasCheckConstraint("ck_library_entries_rating", "rating between 0.5 and 5 and mod(rating * 2, 1) = 0");
+
+                            t.HasCheckConstraint("ck_library_entries_review", "(review is null) = (reviewed_at is null)");
 
                             t.HasCheckConstraint("ck_library_entries_status", "status in ('want_to_read', 'reading', 'paused', 'read', 'did_not_finish')");
                         });

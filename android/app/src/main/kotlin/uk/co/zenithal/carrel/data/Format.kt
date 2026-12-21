@@ -4,6 +4,8 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -47,6 +49,19 @@ private val DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
 /** "2006-07-17" as "17 Jul 2006". Null for a missing or unreadable date. */
 fun formatDate(isoDate: String?): String? =
     isoDate?.let { runCatching { LocalDate.parse(it).format(DATE) }.getOrNull() }
+
+private val LONG_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)
+
+/** A moment ("2026-12-03T10:00:00+00:00") as the phone's own date, "3 December 2026"; null if unreadable. */
+fun formatLongDate(timestamp: String, zone: ZoneId = ZoneId.systemDefault()): String? =
+    runCatching { OffsetDateTime.parse(timestamp).atZoneSameInstant(zone).format(LONG_DATE) }.getOrNull()
+
+/** "Reviewed 3 December 2026 · Edited 4 December 2026", as the website shows it. */
+fun reviewDates(review: Review, zone: ZoneId = ZoneId.systemDefault()): String =
+    listOfNotNull(
+        formatLongDate(review.reviewedAt, zone)?.let { "Reviewed $it" },
+        review.editedAt?.let { formatLongDate(it, zone) }?.let { "Edited $it" },
+    ).joinToString(" · ")
 
 fun formatDuration(seconds: Int): String {
     val hours = seconds / 3600

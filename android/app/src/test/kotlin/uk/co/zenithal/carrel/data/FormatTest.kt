@@ -64,4 +64,14 @@ class FormatTest {
         assertEquals("childrens", genreSlug("Children's"))
         assertEquals("", genreSlug("—"))
     }
+
+    @Test
+    fun reviewDatesAreThePhonesOwnDays() {
+        val london = java.time.ZoneId.of("Europe/London")
+        val review = Review("Good.", false, false, reviewedAt = "2026-12-03T10:00:00+00:00")
+        assertEquals("Reviewed 3 December 2026", reviewDates(review, london))
+        assertEquals("Reviewed 3 December 2026 · Edited 4 December 2026", reviewDates(review.copy(editedAt = "2026-12-04T09:30:00Z"), london))
+        // Late on the 3rd in UTC is already the 4th in Sydney.
+        assertEquals("Reviewed 4 December 2026", reviewDates(review.copy(reviewedAt = "2026-12-03T22:00:00Z"), java.time.ZoneId.of("Australia/Sydney")))
+    }
 }

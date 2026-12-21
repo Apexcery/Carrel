@@ -20,6 +20,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { ReadingPage } from './pages/ReadingPage'
+import { ReviewsPage } from './pages/ReviewsPage'
 import { SearchPage } from './pages/SearchPage'
 import { SeriesPage } from './pages/SeriesPage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
@@ -95,6 +96,7 @@ function App() {
         {/* Profiles are at /@username; a route can't match part of a segment, so the pages check for the @. */}
         <Route path=":handle" element={<ProfilePage />} />
         <Route path=":handle/year" element={<YearReviewPage />} />
+        <Route path=":handle/reviews" element={<ReviewsPage />} />
         <Route path=":handle/shelves/:slug" element={<ShelfPage />} />
         <Route path=":handle/shelves/custom/:id" element={<CustomShelfPage />} />
         <Route path="*" element={<NotFoundPage />} />
