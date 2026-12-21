@@ -8,6 +8,7 @@ import { GenreLinks } from '../components/GenreLinks'
 import { CustomShelfTitle, ReadingStrip, ShelfStrip, ShelfTitle } from '../components/LibraryShelves'
 import { SignInPrompt } from '../components/SignInPrompt'
 import { SuggestionShelf, SuggestionShelfSkeleton, useOwnedHardcoverIds } from '../components/SuggestionShelf'
+import { YearReviewBanner } from '../components/YearReviewBanner'
 import { useCustomShelves } from '../customShelves'
 import { useGenreIndex } from '../genres'
 import { usePageTitle } from '../pageTitle'
@@ -51,6 +52,7 @@ type Tab = (typeof TABS)[number]['id']
  */
 export function HomePage() {
   const signedIn = Boolean(useSession())
+  const username = useProfile().data?.username
   const [params] = useSearchParams()
   const home = useHomeData(signedIn, params.get('tab'))
   const library = useRef<HTMLElement>(null)
@@ -61,6 +63,7 @@ export function HomePage() {
       <section className="home-main" aria-busy={!home.ready}>
         <h1 className="home-title">What are you reading?</h1>
         <p className="home-lede">Search above by title, author, or ISBN to find a book, its editions, and the series it belongs to.</p>
+        {signedIn && username && <YearReviewBanner username={username} />}
         {signedIn && (
           <nav className="home-tabs" aria-label="Suggestions">
             {TABS.map(({ id, label }) => (

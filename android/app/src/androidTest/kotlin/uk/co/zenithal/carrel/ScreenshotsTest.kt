@@ -37,9 +37,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uk.co.zenithal.carrel.auth.Session
 import uk.co.zenithal.carrel.data.PhoneBook
+import uk.co.zenithal.carrel.data.reviewYear
 import uk.co.zenithal.carrel.reader.openReader
 import uk.co.zenithal.carrel.ui.theme.ThemeChoice
 import java.io.File
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /**
@@ -91,6 +93,8 @@ class ScreenshotsTest {
             putString("footerClockControlsPlace", "Off")
             putString("footerClockAlwaysPlace", "Off")
         }
+        // Without Year in Review's banner, which shows from 25 December to 7 January.
+        reviewYear(LocalDate.now())?.let { year -> app.getSharedPreferences("year-review", Context.MODE_PRIVATE).edit { putInt("dismissed", year) } }
         nightMode = shell("cmd uimode night").substringAfter("Night mode: ").trim()
         // Without the first-time "Viewing full screen" notice over the reader.
         immersiveConfirmations = shell("settings get secure immersive_mode_confirmations").trim()

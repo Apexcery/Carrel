@@ -24,6 +24,7 @@ class LinksTest {
         assertEquals(Destination.ReaderShelf("reader", ReadingStatus.WantToRead), link("/@reader/shelves/want-to-read"))
         assertEquals(Destination.OwnShelf(ReadingStatus.Read), link("/shelves/read"))
         assertEquals(Destination.ReaderCustomShelf("reader", 12), link("/@reader/shelves/custom/12"))
+        assertEquals(Destination.YearReview("reader"), link("/@reader/year"))
     }
 
     @Test

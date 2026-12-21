@@ -54,6 +54,7 @@ import uk.co.zenithal.carrel.ui.reading.OpenBookIcon
 import uk.co.zenithal.carrel.ui.rememberLoaded
 import uk.co.zenithal.carrel.ui.rememberOwnedHardcoverIds
 import uk.co.zenithal.carrel.ui.theme.Carrel
+import uk.co.zenithal.carrel.ui.you.YearReviewBanner
 
 /** Books shown in each row of suggestions. */
 private const val SUGGESTIONS_SHOWN = 12
@@ -63,10 +64,11 @@ private val SUGGESTIONS = ListSerializer(BookSuggestion.serializer())
 /**
  * Suggestions, as the website's home page: signed in, in two tabs (For you, from the reader's library, and Discover,
  * the same for everyone); signed out, just Discover. The reader's own shelves are in the Library tab. The open book at
- * the top opens reading (`openReading`).
+ * the top opens reading (`openReading`). While Year in Review is open, a banner points the reader to theirs
+ * (`openYearReview`, null until they have a username).
  */
 @Composable
-fun HomeScreen(signedIn: Boolean, openBook: (path: String) -> Unit, openReading: () -> Unit) {
+fun HomeScreen(signedIn: Boolean, openBook: (path: String) -> Unit, openReading: () -> Unit, openYearReview: (() -> Unit)?) {
     val colors = Carrel.colors
     var chosen by rememberSaveable { mutableStateOf<HomeTab?>(null) }
     val library = rememberLoaded(if (signedIn) LIBRARY_PATH else null, LibrarySerializer).loaded
@@ -86,6 +88,7 @@ fun HomeScreen(signedIn: Boolean, openBook: (path: String) -> Unit, openReading:
             color = colors.inkSoft,
             modifier = Modifier.padding(top = 18.dp),
         )
+        if (signedIn && openYearReview != null) YearReviewBanner(openYearReview, Modifier.padding(top = 28.dp))
         if (signedIn) Tabs(tab) { chosen = it }
         when (tab) {
             HomeTab.ForYou -> ForYou(library, open) { chosen = HomeTab.Discover }
