@@ -39,6 +39,7 @@ function Footer() {
       <nav className="colophon-links" aria-label="About Carrel">
         <Link to="/changelog">What’s new</Link>
         <Link to="/android">Android app</Link>
+        <Link to="/terms">Terms</Link>
         <Link to="/privacy">Privacy</Link>
         <Link to="/copyright">Copyright</Link>
       </nav>

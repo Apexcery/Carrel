@@ -107,6 +107,7 @@ fun SignInScreen(initialMode: SignInMode, openLegal: (String) -> Unit) {
         title = mode.title,
         below = {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                LinkButton("Terms", { openLegal("/terms") })
                 LinkButton("Privacy", { openLegal("/privacy") })
                 LinkButton("Copyright", { openLegal("/copyright") })
             }
@@ -148,7 +149,11 @@ fun SignInScreen(initialMode: SignInMode, openLegal: (String) -> Unit) {
 
         if (mode == SignInMode.SignUp) {
             Gap(18)
-            Muted("You must be 13 or over to create an account. See how Carrel handles your information in the privacy notice.")
+            Muted(
+                "You must be 13 or over to create an account. By creating one, you agree to the terms. See how Carrel handles " +
+                    "your information in the privacy notice.",
+            )
+            LinkButton("Read the terms", { openLegal("/terms") })
             LinkButton("Read the privacy notice", { openLegal("/privacy") })
         }
         if (mode == SignInMode.SignIn) {

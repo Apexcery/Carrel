@@ -28,6 +28,7 @@ import { SetPasswordPage } from './pages/SetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { CustomShelfPage, OwnShelfRedirect, ShelfPage } from './pages/ShelfPage'
 import { SignInPage } from './pages/SignInPage'
+import { TermsPage } from './pages/TermsPage'
 import { YearReviewPage } from './pages/YearReviewPage'
 import { useProfile } from './profile'
 import { signInPath } from './signIn'
@@ -36,7 +37,7 @@ import { signInPath } from './signIn'
  * Pages a reader who hasn't chosen a username yet can still open. The email-link pages are here too: a link from an
  * invitation signs in a reader with no username, and the page has to stay put while it finishes.
  */
-const BEFORE_USERNAME = ['/privacy', '/copyright', '/auth/confirm', '/auth/set-password']
+const BEFORE_USERNAME = ['/terms', '/privacy', '/copyright', '/auth/confirm', '/auth/set-password']
 
 /** Browsing is open to everyone; signing in is only for keeping a library. */
 function App() {
@@ -75,6 +76,7 @@ function App() {
         <Route path="authors/hardcover/:hardcoverId" element={<AuthorPage />} />
         <Route path="genres" element={<GenresPage />} />
         <Route path="genres/:slug" element={<GenrePage />} />
+        <Route path="terms" element={<TermsPage />} />
         <Route path="privacy" element={<PrivacyPage />} />
         <Route path="copyright" element={<CopyrightPage />} />
         <Route path="android" element={<AndroidPage />} />
