@@ -37,7 +37,8 @@ public class LibraryExport(CarrelDbContext db)
 
     private const string GoodreadsDate = "yyyy/MM/dd";
 
-    public async Task<string> WriteAsync(Guid userId, ExportFormat format, CancellationToken ct)
+    /// <summary>`privateReviews` false leaves the text of private reviews out (Carrel's format marks them private instead).</summary>
+    public async Task<string> WriteAsync(Guid userId, ExportFormat format, bool privateReviews, CancellationToken ct)
     {
         var entries = await db.LibraryEntries
             .Where(e => e.UserId == userId)
@@ -88,7 +89,7 @@ public class LibraryExport(CarrelDbContext db)
                 .ToListAsync(ct))
             .DistinctBy(i => i.BookId)
             .ToDictionary(i => i.BookId, i => i.GoodreadsId);
-        return CarrelCsv.Write(entries.Select(e => GoodreadsRecord(e, goodreadsIds.GetValueOrDefault(e.BookId), ShelvesOf(e.BookId)))
+        return CarrelCsv.Write(entries.Select(e => GoodreadsRecord(e, goodreadsIds.GetValueOrDefault(e.BookId), ShelvesOf(e.BookId), privateReviews))
             .Prepend(GoodreadsColumns));
     }
 
@@ -103,9 +104,10 @@ public class LibraryExport(CarrelDbContext db)
         return all.Count == 0 ? null : string.Join(", ", all);
     }
 
-    private static string?[] GoodreadsRecord(LibraryEntry entry, string? goodreadsId, List<string> customShelves)
+    private static string?[] GoodreadsRecord(LibraryEntry entry, string? goodreadsId, List<string> customShelves, bool privateReviews)
     {
         var book = entry.Book;
+        var review = entry.Review is { } text && (privateReviews || !entry.ReviewIsPrivate) ? text : null;
         var authors = Authors(book);
         var edition = IsbnEdition(entry);
         var shelf = GoodreadsShelves[entry.Status];
@@ -138,8 +140,8 @@ public class LibraryExport(CarrelDbContext db)
             GoodreadsBookshelves(entry.Status, customShelves),
             null,
             shelf,
-            null,
-            null,
+            review is null ? null : ReviewText.ToGoodreads(review),
+            review is not null && entry.ReviewContainsSpoilers ? "true" : null,
             null,
             // Finished reads, and the one under way: Goodreads counts a book being read as a read.
             (finished + (entry.Status is ReadingStatus.Reading or ReadingStatus.Paused ? 1 : 0)).ToString(CultureInfo.InvariantCulture),
@@ -174,6 +176,11 @@ public class LibraryExport(CarrelDbContext db)
                 .OrderByDescending(r => r.FinishedDateUnknown)
                 .ThenBy(r => r.FinishedOn ?? DateOnly.MaxValue)
                 .ThenBy(r => r.StartedOn)),
+            entry.Review,
+            entry.Review is null ? null : entry.ReviewContainsSpoilers ? "true" : "false",
+            entry.Review is null ? null : entry.ReviewIsPrivate ? "true" : "false",
+            entry.ReviewedAt?.UtcDateTime.ToString(CarrelCsv.AddedFormat, CultureInfo.InvariantCulture),
+            entry.ReviewEditedAt?.UtcDateTime.ToString(CarrelCsv.AddedFormat, CultureInfo.InvariantCulture),
             string.Join($"{CarrelCsv.ShelfSeparator} ", customShelves),
         ];
     }

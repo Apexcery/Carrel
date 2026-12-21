@@ -13,6 +13,7 @@ import type {
   DiscoverShelves,
   GenrePicks,
   LibraryItem,
+  OwnFollows,
   Profile,
   Reader,
   ReadingStatus,
@@ -264,7 +265,19 @@ const CONAN_DOYLE: AuthorDetail = {
 export function fixtures(): Record<string, unknown> {
   const library = LIBRARY.map(libraryItem)
   const profile: Profile = { username: USERNAME, isPublic: true, avatarUrl: null, goals: GOALS }
-  const reader: Reader = { username: USERNAME, isPublic: true, avatarUrl: null, goals: GOALS, library, shelves: SHELVES }
+  const follows: OwnFollows = { followingCount: 12, followersCount: 8, requests: [] }
+  const reader: Reader = {
+    username: USERNAME,
+    isPublic: true,
+    avatarUrl: null,
+    goals: GOALS,
+    library,
+    shelves: SHELVES,
+    followingCount: follows.followingCount,
+    followersCount: follows.followersCount,
+    follow: null,
+    restricted: false,
+  }
   const discover: DiscoverShelves = {
     popular: suggestions(3, 5, 9, 24, 30, 22),
     newReleases: suggestions(32, 6, 11, 17, 29),
@@ -276,6 +289,7 @@ export function fixtures(): Record<string, unknown> {
 
   const responses: Record<string, unknown> = {
     '/profile': profile,
+    '/profile/follows': follows,
     '/library': library,
     '/shelves': SHELVES,
     [`/readers/${USERNAME}`]: reader,

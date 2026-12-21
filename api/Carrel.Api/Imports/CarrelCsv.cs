@@ -13,7 +13,8 @@ public static class CarrelCsv
     public static readonly string[] Columns =
     [
         "Title", "Authors", "Series", "Series Position", "ISBN13", "ISBN10", "Hardcover Book Id", "Hardcover Edition Id",
-        "Status", "Rating", "Progress Unit", "Progress Value", "Progress Percent", "Date Added", "Reads", "Shelves",
+        "Status", "Rating", "Progress Unit", "Progress Value", "Progress Percent", "Date Added", "Reads", "Review",
+        "Review Contains Spoilers", "Review Private", "Date Reviewed", "Date Review Edited", "Shelves",
     ];
 
     /// <summary>Statuses as the shelf addresses spell them.</summary>

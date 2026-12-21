@@ -7,6 +7,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 
 // Shapes returned by the library endpoints (see api/Carrel.Api/Library/LibraryDtos.cs and web/src/types.ts).
 
@@ -50,7 +51,27 @@ data class LibraryEntry(
     val updatedAt: String,
     /** Newest first. */
     val reads: List<Read>,
+    /** Other readers' profiles only have public reviews. */
+    val review: Review? = null,
 )
+
+@Serializable
+data class Review(
+    val text: String,
+    val containsSpoilers: Boolean,
+    val isPrivate: Boolean,
+    val reviewedAt: String,
+    /** When the text last changed, if it has since it was written. */
+    val editedAt: String? = null,
+)
+
+/** As the API allows (LibraryEntry.MaxReviewLength). */
+const val REVIEW_MAX_LENGTH = 20_000
+
+/** The library's reviews with their books, newest first. */
+fun reviewedItems(items: List<LibraryItem>): List<Pair<LibraryItem, Review>> =
+    items.mapNotNull { item -> item.entry.review?.let { item to it } }
+        .sortedByDescending { (_, review) -> runCatching { OffsetDateTime.parse(review.reviewedAt).toInstant() }.getOrDefault(Instant.EPOCH) }
 
 @Serializable
 data class Read(
@@ -80,7 +101,15 @@ data class SaveEntryRequest(
      * removed since (the newer change wins).
      */
     val changedAt: String? = null,
+    /**
+     * When given, replaces the review (empty text removes it). Left out (null, and not sent), the review stays as it is,
+     * so a save that doesn't touch it never needs to carry it.
+     */
+    val review: ReviewInput? = null,
 )
+
+@Serializable
+data class ReviewInput(val text: String, val containsSpoilers: Boolean = false, val isPrivate: Boolean = false)
 
 @Serializable
 data class ReadInput(val id: Long?, val startedOn: String?, val finishedOn: String?, val finishedDateUnknown: Boolean)
@@ -196,7 +225,26 @@ fun LibraryEntry.applied(request: SaveEntryRequest, changedAt: String, pageCount
         progressTotal = total,
         updatedAt = changedAt,
         reads = history,
+        review = if (request.review == null) review else review.replacedWith(request.review, changedAt),
     )
+}
+
+/**
+ * The review after a change, as the API makes it (LibraryService.ApplyReview): empty text removes it, a new one is dated
+ * `changedAt`, and changing an existing one's text dates the edit.
+ */
+fun Review?.replacedWith(input: ReviewInput, changedAt: String): Review? {
+    val text = input.text.replace("\r\n", "\n").trim()
+    return when {
+        text.isEmpty() -> null
+        this == null -> Review(text, input.containsSpoilers, input.isPrivate, changedAt)
+        else -> copy(
+            text = text,
+            containsSpoilers = input.containsSpoilers,
+            isPrivate = input.isPrivate,
+            editedAt = if (text != this.text) changedAt else editedAt,
+        )
+    }
 }
 
 /**

@@ -530,9 +530,38 @@ a.primary-button:hover {
 }
 
 .account-settings svg,
-.account-reading svg {
+.account-reading svg,
+.account-requests svg {
   width: 1.15rem;
   height: 1.15rem;
+}
+
+/* Requests to follow the reader, with how many are waiting. */
+.account-requests {
+  position: relative;
+  display: inline-flex;
+  align-self: center;
+  color: var(--ink-soft);
+}
+
+.account-requests:hover,
+.account-requests[aria-current='page'] {
+  color: var(--accent);
+}
+
+.count-badge {
+  position: absolute;
+  top: -0.5em;
+  right: -0.75em;
+  min-width: 1.5em;
+  padding: 0.1em 0.35em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: 1.2;
+  text-align: center;
 }
 
 /* The reader's picture and username, linking to their profile. */
@@ -796,15 +825,18 @@ a.primary-button:hover {
   max-width: 34em;
 }
 
-/* Signed in, the home page's suggestions are in two tabs. */
+/* Signed in, the home page's suggestions are in two tabs. The search page's results use the same tabs, whose counts
+   can make them wider than a phone, so they scroll sideways. */
 .home-tabs {
   display: flex;
   margin-top: 28px;
-  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--rule);
 }
 
 .home-tabs a {
-  margin-bottom: -1px;
+  flex: none;
   padding: 0.6em 14px;
   border-bottom: 2px solid transparent;
   font-family: var(--font-mono);
@@ -836,6 +868,10 @@ a.primary-button:hover {
 
 .search-header {
   margin-bottom: 28px;
+}
+
+.search-results {
+  margin-top: 28px;
 }
 
 .search-title {
@@ -1730,6 +1766,61 @@ a.primary-button:hover {
   margin-left: auto;
 }
 
+/* The reader's review (book page), and its form. */
+.review-box {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.review-form {
+  justify-items: stretch;
+}
+
+.review-form textarea {
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper);
+  padding: 0.5em 0.7em;
+  font-size: var(--text-body);
+  line-height: 1.5;
+  resize: vertical;
+  width: 100%;
+}
+
+.review-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.review-ticks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+}
+
+.review-ticks input {
+  accent-color: var(--accent);
+}
+
+/* Dates, rating, and the reader's own Private and Contains spoilers notes, on one line where they fit. */
+.review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--ink-soft);
+}
+
+/* Plain text, with the reader's own line breaks. */
+.review-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
 /* Status and custom shelves (book page): one button showing both, opening a panel of radios and ticks. */
 .shelf-picker {
   min-width: 0;
@@ -2246,6 +2337,76 @@ a.primary-button:hover {
   color: var(--ink-faint);
 }
 
+/* Year in Review (YearReviewPage), and the banner pointing to it on the home page and the reader's profile. */
+.year-review-banner {
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+
+.home-lede + .year-review-banner {
+  margin: 28px 0 0;
+}
+
+.year-review {
+  max-width: 48em;
+}
+
+.year-review-section + .year-review-section {
+  margin-top: 44px;
+}
+
+.year-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr));
+  gap: 24px 32px;
+  margin: 0;
+}
+
+.year-highlight dt {
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  color: var(--ink-soft);
+}
+
+.year-highlight dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.year-highlight-book {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  color: inherit;
+  text-decoration: none;
+}
+
+.year-highlight-book > span {
+  display: grid;
+  gap: 4px;
+}
+
+.year-highlight-book:hover .year-highlight-title {
+  color: var(--accent);
+}
+
+.year-highlight-title {
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  line-height: 1.3;
+}
+
+.year-compare {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-soft);
+}
+
 .shelf + .shelf {
   margin-top: 36px;
 }
@@ -2545,6 +2706,77 @@ a.primary-button:hover {
   top: -0.08em;
 }
 
+/* "N following · N followers", and the follow button for someone else's profile. */
+.profile-follows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 14px 0 28px;
+}
+
+.follow-counts {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.follow-counts a {
+  color: inherit;
+}
+
+.follow-counts a:hover {
+  color: var(--accent);
+}
+
+.follow-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* A private profile's username and request to follow, for readers who can't see it. */
+.profile-main > .follow-action {
+  margin-top: 16px;
+}
+
+/* Followers, following, and follow requests. */
+.follow-page {
+  max-width: 640px;
+}
+
+.reader-list {
+  list-style: none;
+  margin: 20px 0;
+  padding: 0;
+}
+
+.reader-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.reader-row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  overflow-wrap: anywhere;
+}
+
+.reader-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .profile-shelves {
   display: grid;
   grid-template-columns: minmax(0, 640px);
@@ -2595,6 +2827,87 @@ a.primary-button:hover {
    screenful. */
 .profile-shelves .shelf-strip {
   flex-shrink: 0;
+}
+
+/* ---------- Reviews (profile and /@username/reviews) ---------- */
+
+.profile-reviews {
+  margin-top: 48px;
+  max-width: 760px;
+}
+
+.review-list {
+  display: grid;
+  gap: 28px;
+}
+
+.shelf-page .review-list {
+  max-width: 760px;
+}
+
+.review-card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.review-card + .review-card {
+  padding-top: 28px;
+  border-top: 1px solid var(--rule);
+}
+
+.review-card-body {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.review-card-title {
+  font-family: var(--font-display);
+  font-size: var(--text-heading);
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.review-card-title a {
+  text-decoration: none;
+}
+
+.review-card-title a:hover {
+  color: var(--accent);
+}
+
+.review-card-byline {
+  color: var(--ink-soft);
+}
+
+.review-card-body .review-text,
+.review-card-body .review-spoiler {
+  margin-top: 6px;
+}
+
+.review-report {
+  color: var(--ink-faint);
+}
+
+.review-all {
+  display: inline-block;
+  margin-top: 22px;
+}
+
+/* What followed readers have been reading (home page). */
+.feed {
+  max-width: 640px;
+  margin-top: 32px;
+}
+
+.feed-reader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--ink-soft);
 }
 
 

@@ -12,6 +12,7 @@ import { ChangelogPage } from './pages/ChangelogPage'
 import { ChooseUsernamePage } from './pages/ChooseUsernamePage'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage'
 import { CopyrightPage } from './pages/CopyrightPage'
+import { FollowListPage, FollowRequestsPage } from './pages/FollowPages'
 import { GenrePage } from './pages/GenrePage'
 import { GenresPage } from './pages/GenresPage'
 import { HomePage } from './pages/HomePage'
@@ -20,12 +21,15 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { ReadingPage } from './pages/ReadingPage'
+import { ReviewsPage } from './pages/ReviewsPage'
 import { SearchPage } from './pages/SearchPage'
 import { SeriesPage } from './pages/SeriesPage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { CustomShelfPage, OwnShelfRedirect, ShelfPage } from './pages/ShelfPage'
 import { SignInPage } from './pages/SignInPage'
+import { TermsPage } from './pages/TermsPage'
+import { YearReviewPage } from './pages/YearReviewPage'
 import { useProfile } from './profile'
 import { signInPath } from './signIn'
 
@@ -33,7 +37,7 @@ import { signInPath } from './signIn'
  * Pages a reader who hasn't chosen a username yet can still open. The email-link pages are here too: a link from an
  * invitation signs in a reader with no username, and the page has to stay put while it finishes.
  */
-const BEFORE_USERNAME = ['/privacy', '/copyright', '/auth/confirm', '/auth/set-password']
+const BEFORE_USERNAME = ['/terms', '/privacy', '/copyright', '/auth/confirm', '/auth/set-password']
 
 /** Browsing is open to everyone; signing in is only for keeping a library. */
 function App() {
@@ -72,6 +76,7 @@ function App() {
         <Route path="authors/hardcover/:hardcoverId" element={<AuthorPage />} />
         <Route path="genres" element={<GenresPage />} />
         <Route path="genres/:slug" element={<GenrePage />} />
+        <Route path="terms" element={<TermsPage />} />
         <Route path="privacy" element={<PrivacyPage />} />
         <Route path="copyright" element={<CopyrightPage />} />
         <Route path="android" element={<AndroidPage />} />
@@ -90,9 +95,14 @@ function App() {
         <Route element={<RequireSignIn />}>
           {/* Shelves' old address, from before they were under the reader's profile. */}
           <Route path="shelves/:slug" element={<OwnShelfRedirect />} />
+          <Route path="follow-requests" element={<FollowRequestsPage />} />
         </Route>
         {/* Profiles are at /@username; a route can't match part of a segment, so the pages check for the @. */}
         <Route path=":handle" element={<ProfilePage />} />
+        <Route path=":handle/year" element={<YearReviewPage />} />
+        <Route path=":handle/reviews" element={<ReviewsPage />} />
+        <Route path=":handle/followers" element={<FollowListPage kind="followers" />} />
+        <Route path=":handle/following" element={<FollowListPage kind="following" />} />
         <Route path=":handle/shelves/:slug" element={<ShelfPage />} />
         <Route path=":handle/shelves/custom/:id" element={<CustomShelfPage />} />
         <Route path="*" element={<NotFoundPage />} />

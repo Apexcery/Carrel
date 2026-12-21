@@ -1,4 +1,4 @@
-import type { CustomShelf, LibraryEntry, LibraryItem, ReadingStatus } from './types'
+import type { CustomShelf, LibraryEntry, LibraryItem, ReadingStatus, Review } from './types'
 
 /** URL slugs for each shelf, e.g. /@reader/shelves/want-to-read. */
 const SLUGS: Record<ReadingStatus, string> = {
@@ -12,6 +12,22 @@ const SLUGS: Record<ReadingStatus, string> = {
 /** A reader's profile page, e.g. /@reader. */
 export function profilePath(username: string): string {
   return `/@${username}`
+}
+
+export function reviewsPath(username: string): string {
+  return `${profilePath(username)}/reviews`
+}
+
+export interface ReviewedItem {
+  item: LibraryItem
+  review: Review
+}
+
+/** The library's reviews, newest first. */
+export function reviewedItems(library: LibraryItem[]): ReviewedItem[] {
+  return library
+    .flatMap((item) => (item.entry.review ? [{ item, review: item.entry.review }] : []))
+    .sort((a, b) => Date.parse(b.review.reviewedAt) - Date.parse(a.review.reviewedAt))
 }
 
 export function shelfPath(username: string, status: ReadingStatus): string {

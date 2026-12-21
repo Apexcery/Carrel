@@ -13,27 +13,40 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import uk.co.zenithal.carrel.data.ApiClient
 import uk.co.zenithal.carrel.data.ApiException
 import uk.co.zenithal.carrel.data.AuthorSearchResult
 import uk.co.zenithal.carrel.data.BookSearchResponse
 import uk.co.zenithal.carrel.data.BookSearchResult
+import uk.co.zenithal.carrel.data.ReaderSummary
 import uk.co.zenithal.carrel.data.RecentSearches
 import uk.co.zenithal.carrel.data.validIsbn
 
+enum class SearchTab { Books, Authors, Readers }
+
+/** Everyone found for the Authors or Readers tab: null while loading, or if they failed to load (`error`). */
+data class Matches<T>(val found: List<T>? = null, val error: String? = null)
+
 /**
- * A search and its results, loaded 20 at a time as the reader scrolls (up to the API's 50 pages). Kept while the
- * reader opens a result and comes back.
+ * A search and its results: the books, loaded 20 at a time as the reader scrolls (up to the API's 50 pages), and the
+ * authors and readers. All three load at once, so the tabs can show how many each has. Kept while the reader opens a
+ * result and comes back.
  */
 class SearchViewModel(private val api: ApiClient, private val recent: RecentSearches) : ViewModel() {
     /** The search shown, or null before the first one. */
     var query by mutableStateOf<String?>(null)
         private set
+    /** The results shown. A new search starts on Books, or on Readers when it starts with "@". */
+    var tab by mutableStateOf(SearchTab.Books)
     var results by mutableStateOf<List<BookSearchResult>>(emptyList())
         private set
-    /** Authors whose names match, shown above the books; none if they fail to load. */
-    var authors by mutableStateOf<List<AuthorSearchResult>>(emptyList())
+    /** Authors whose names match. */
+    var authors by mutableStateOf(Matches<AuthorSearchResult>())
+        private set
+    /** Readers with public profiles whose usernames match. */
+    var readers by mutableStateOf(Matches<ReaderSummary>())
         private set
     /** How many books match, once the first page has loaded. */
     var found by mutableStateOf<Int?>(null)
@@ -48,57 +61,63 @@ class SearchViewModel(private val api: ApiClient, private val recent: RecentSear
     /** Why the last scan found nothing to look up. */
     var scanMessage by mutableStateOf<String?>(null)
         private set
+    /** What to look for: the search without its "@", which only says to start on Readers. */
+    private var words = ""
     private var page = 0
     private var hasMore = false
     private var job: Job? = null
     private var authorsJob: Job? = null
+    private var readersJob: Job? = null
     /** Bumped by each new search, so a cancelled one's late finish can't touch the new one's state. */
     private var generation = 0
 
     /** Searches for `text` and adds it to the reader's recent searches (`userId` is "" when signed out). */
     fun search(text: String, userId: String) {
         val q = text.trim()
-        if (q.isEmpty()) return
+        val searchWords = q.trimStart('@').trim()
+        if (searchWords.isEmpty()) return
         recent.add(userId, q)
         scanMessage = null
         job?.cancel()
         authorsJob?.cancel()
+        readersJob?.cancel()
         generation++
         loading = false
         query = q
+        words = searchWords
+        tab = if (q.startsWith('@')) SearchTab.Readers else SearchTab.Books
         results = emptyList()
-        authors = emptyList()
         found = null
         page = 0
         hasMore = true
         error = null
         loadMore()
-        loadAuthors(q)
+        loadAuthors()
+        loadReaders()
     }
 
     /** Goes back to no search, e.g. once the search box is emptied. */
     fun clear() {
         job?.cancel()
         authorsJob?.cancel()
+        readersJob?.cancel()
         generation++
         query = null
         results = emptyList()
-        authors = emptyList()
         found = null
         loading = false
         error = null
     }
 
     fun loadMore() {
-        val q = query ?: return
-        if (loading || !hasMore) return
+        if (query == null || loading || !hasMore) return
         loading = true
         error = null
         val mine = generation
         job = viewModelScope.launch {
             try {
                 val next = page + 1
-                val response = api.get("/books/search?q=${q.encodeURLParameter()}&page=$next", BookSearchResponse.serializer())
+                val response = api.get("/books/search?q=${words.encodeURLParameter()}&page=$next", BookSearchResponse.serializer())
                 if (mine != generation) return@launch
                 page = next
                 results = results + response.results
@@ -131,15 +150,24 @@ class SearchViewModel(private val api: ApiClient, private val recent: RecentSear
         scannedIsbn = null
     }
 
-    private fun loadAuthors(q: String) {
+    fun loadAuthors() {
+        authorsJob = load("/authors/search", AuthorSearchResult.serializer()) { authors = it }
+    }
+
+    fun loadReaders() {
+        readersJob = load("/readers", ReaderSummary.serializer()) { readers = it }
+    }
+
+    private fun <T> load(path: String, serializer: KSerializer<T>, show: (Matches<T>) -> Unit): Job {
         val mine = generation
-        authorsJob = viewModelScope.launch {
-            try {
-                val found = api.get("/authors/search?q=${q.encodeURLParameter()}", ListSerializer(AuthorSearchResult.serializer()))
-                if (mine == generation) authors = found
-            } catch (_: ApiException) {
-                // The books still show.
+        show(Matches())
+        return viewModelScope.launch {
+            val matches = try {
+                Matches(api.get("$path?q=${words.encodeURLParameter()}", ListSerializer(serializer)))
+            } catch (e: ApiException) {
+                Matches(error = e.message)
             }
+            if (mine == generation) show(matches)
         }
     }
 

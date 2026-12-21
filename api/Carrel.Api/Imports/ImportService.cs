@@ -54,6 +54,11 @@ public class ImportService(CarrelDbContext db, BookService books, IImportQueue q
             ProgressPercent = row.ProgressPercent,
             Shelves = row.Shelves ?? [],
             ShelveOnly = row.ShelveOnly,
+            Review = row.Review?.Text,
+            ReviewContainsSpoilers = row.Review?.ContainsSpoilers ?? false,
+            ReviewIsPrivate = row.Review?.IsPrivate ?? false,
+            ReviewedAt = row.Review?.ReviewedAt,
+            ReviewEditedAt = row.Review?.EditedAt,
         }));
         db.LibraryImports.Add(import);
         await db.SaveChangesAsync(ct);

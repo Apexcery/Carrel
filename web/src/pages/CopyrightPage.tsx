@@ -33,7 +33,7 @@ export function CopyrightPage() {
           Google Books
         </a>
         , and link to the book there. Authors’ photos and biographies come from Hardcover, and photos load from its
-        servers. The only thing readers upload that Carrel shows is their profile picture.
+        servers. Readers add their own profile pictures and reviews.
       </p>
 
       <h2>Asking for something to be taken down</h2>

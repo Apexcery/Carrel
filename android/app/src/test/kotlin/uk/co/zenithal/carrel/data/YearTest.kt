@@ -3,6 +3,7 @@ package uk.co.zenithal.carrel.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 class YearTest {
@@ -65,5 +66,49 @@ class YearTest {
     fun `no rating until a finished book has one`() {
         assertNull(yearInBooks(listOf(item("Unrated", listOf("2026-01-05"))), 2026).averageRating)
         assertEquals(0, yearInBooks(emptyList(), 2026).finished)
+    }
+
+    @Test
+    fun `year in review opens from 25 December to 7 January`() {
+        assertNull(reviewYear(LocalDate.of(2026, 12, 24)))
+        assertEquals(2026, reviewYear(LocalDate.of(2026, 12, 25)))
+        assertEquals(2026, reviewYear(LocalDate.of(2026, 12, 31)))
+        assertEquals(2026, reviewYear(LocalDate.of(2027, 1, 1)))
+        assertEquals(2026, reviewYear(LocalDate.of(2027, 1, 7)))
+        assertNull(reviewYear(LocalDate.of(2027, 1, 8)))
+        assertNull(reviewYear(LocalDate.of(2026, 6, 25)))
+    }
+
+    @Test
+    fun `highlights count each book once, except the busiest month`() {
+        val items = listOf(
+            item("Twice", listOf("2026-09-01", "2026-02-10"), rating = 4.0, pages = 300),
+            item("Long", listOf("2026-03-05"), rating = 4.0, pages = 900),
+            item("Short", listOf("2026-09-20"), rating = 5.0, pages = 90),
+            item("No pages", listOf("2026-11-30"), pages = null),
+            item("Last year", listOf("2025-06-01"), rating = 5.0, pages = 2000),
+        )
+        val highlights = yearHighlights(items, 2026)!!
+        // Ties go to the book finished later: Twice's reread in September beats Long's March.
+        assertEquals(listOf("Short", "Twice", "Long"), highlights.topRated.map { it.item.book.title })
+        assertEquals("2026-09-01", highlights.topRated[1].finishedOn)
+        assertEquals("Long", highlights.longest!!.item.book.title)
+        assertEquals("Short", highlights.shortest!!.item.book.title)
+        assertEquals("2026-02-10", highlights.first.finishedOn)
+        assertEquals("No pages", highlights.last!!.item.book.title)
+        // September has Twice's reread and Short.
+        assertEquals(9, highlights.busiestMonth)
+        assertEquals(2, highlights.busiestMonthBooks)
+    }
+
+    @Test
+    fun `a year with one book has no shortest or last`() {
+        val highlights = yearHighlights(listOf(item("Only", listOf("2026-05-01"), pages = 200)), 2026)!!
+        assertEquals("Only", highlights.longest!!.item.book.title)
+        assertNull(highlights.shortest)
+        assertNull(highlights.last)
+        assertEquals(5, highlights.busiestMonth)
+        assertEquals(emptyList<FinishedRead>(), highlights.topRated)
+        assertNull(yearHighlights(emptyList(), 2026))
     }
 }

@@ -16,6 +16,7 @@ import uk.co.zenithal.carrel.data.CarrelDatabase
 import uk.co.zenithal.carrel.data.ChangesDatabase
 import uk.co.zenithal.carrel.data.Connectivity
 import uk.co.zenithal.carrel.data.CarrelJson
+import uk.co.zenithal.carrel.data.FollowChanges
 import uk.co.zenithal.carrel.data.GoalChanges
 import uk.co.zenithal.carrel.data.LibraryChanges
 import uk.co.zenithal.carrel.data.OnlineLibraries
@@ -28,6 +29,7 @@ import uk.co.zenithal.carrel.data.PhoneBooks
 import uk.co.zenithal.carrel.data.PhoneBooksDatabase
 import uk.co.zenithal.carrel.data.RecentSearches
 import uk.co.zenithal.carrel.data.Store
+import uk.co.zenithal.carrel.data.YearReviewDismissals
 import uk.co.zenithal.carrel.reader.OpenBook
 import uk.co.zenithal.carrel.ui.theme.Appearance
 
@@ -56,6 +58,7 @@ class AppContainer(context: Context, val scope: CoroutineScope) {
     val outbox = Outbox(context, ChangesDatabase.create(context).changes()) { (session.state.value as? Session.SignedIn)?.userId }
     val library = LibraryChanges(api, store, outbox)
     val goals = GoalChanges(api, store)
+    val follows = FollowChanges(api, store)
     val shelves = ShelfChanges(api, store, outbox)
     private val phoneBooksDatabase = PhoneBooksDatabase.create(context)
     val phoneBooks = PhoneBooks(context, phoneBooksDatabase.books(), context.getSharedPreferences("reading", Context.MODE_PRIVATE))
@@ -66,6 +69,7 @@ class AppContainer(context: Context, val scope: CoroutineScope) {
     var openBook: OpenBook? = null
     val recentSearches = RecentSearches(context.getSharedPreferences("recent-searches", Context.MODE_PRIVATE))
     val appearance = Appearance(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
+    val yearReview = YearReviewDismissals(context.getSharedPreferences("year-review", Context.MODE_PRIVATE))
     val session: SessionWatcher = SessionWatcher(supabase, store, outbox, context.getSharedPreferences("saved-data", Context.MODE_PRIVATE), scope)
     val shortcuts = LauncherShortcuts(context, store, scope)
     val updates = AppUpdates(context, scope)

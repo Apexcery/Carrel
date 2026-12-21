@@ -29,12 +29,14 @@ public static class LibraryEndpoints
         library.MapGet("/top-genres", (ClaimsPrincipal user, RecommendationService service, CancellationToken ct) =>
             service.GetTopGenreLinksAsync(UserId(user), ct));
 
-        // ?format=goodreads (Goodreads' columns) or carrel (everything). The website names the downloaded file.
-        library.MapGet("/export", async (string? format, ClaimsPrincipal user, LibraryExport export, CancellationToken ct) =>
+        // ?format=goodreads (Goodreads' columns) or carrel (everything). The website names the downloaded file. Goodreads'
+        // format has no private reviews, so they're left out of it unless ?privateReviews=true.
+        library.MapGet("/export", async (string? format, bool? privateReviews, ClaimsPrincipal user, LibraryExport export, CancellationToken ct) =>
             format?.ToLowerInvariant() switch
             {
-                "goodreads" => Results.Text(await export.WriteAsync(UserId(user), ExportFormat.Goodreads, ct), "text/csv", Encoding.UTF8),
-                "carrel" => Results.Text(await export.WriteAsync(UserId(user), ExportFormat.Carrel, ct), "text/csv", Encoding.UTF8),
+                "goodreads" => Results.Text(await export.WriteAsync(UserId(user), ExportFormat.Goodreads, privateReviews == true, ct),
+                    "text/csv", Encoding.UTF8),
+                "carrel" => Results.Text(await export.WriteAsync(UserId(user), ExportFormat.Carrel, true, ct), "text/csv", Encoding.UTF8),
                 _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["format"] = ["Choose goodreads or carrel."] }),
             });
 

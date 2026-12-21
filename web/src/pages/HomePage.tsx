@@ -4,10 +4,12 @@ import { Link, useSearchParams } from 'react-router'
 import { apiGet } from '../api'
 import { useSession } from '../auth'
 import { ErrorNotice } from '../components/ErrorNotice'
+import { FollowingFeed } from '../components/FollowingFeed'
 import { GenreLinks } from '../components/GenreLinks'
 import { CustomShelfTitle, ReadingStrip, ShelfStrip, ShelfTitle } from '../components/LibraryShelves'
 import { SignInPrompt } from '../components/SignInPrompt'
 import { SuggestionShelf, SuggestionShelfSkeleton, useOwnedHardcoverIds } from '../components/SuggestionShelf'
+import { YearReviewBanner } from '../components/YearReviewBanner'
 import { useCustomShelves } from '../customShelves'
 import { useGenreIndex } from '../genres'
 import { usePageTitle } from '../pageTitle'
@@ -41,16 +43,19 @@ const STAYS_IN_VIEW_MARGIN = 24
 
 const TABS = [
   { id: 'for-you', label: 'For you' },
+  { id: 'following', label: 'Following' },
   { id: 'discover', label: 'Discover' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
 /**
- * The main column suggests books: signed in, in two tabs (For you, from the reader's library, and Discover, the same
- * for everyone); signed out, just Discover. The reader's library sits on the right.
+ * The main column has three tabs signed in: For you, suggestions from the reader's library; Following, what the readers
+ * they follow have been reading; and Discover, suggestions that are the same for everyone. Signed out, it's just
+ * Discover. The reader's library sits on the right.
  */
 export function HomePage() {
   const signedIn = Boolean(useSession())
+  const username = useProfile().data?.username
   const [params] = useSearchParams()
   const home = useHomeData(signedIn, params.get('tab'))
   const library = useRef<HTMLElement>(null)
@@ -61,8 +66,9 @@ export function HomePage() {
       <section className="home-main" aria-busy={!home.ready}>
         <h1 className="home-title">What are you reading?</h1>
         <p className="home-lede">Search above by title, author, or ISBN to find a book, its editions, and the series it belongs to.</p>
+        {signedIn && username && <YearReviewBanner username={username} />}
         {signedIn && (
-          <nav className="home-tabs" aria-label="Suggestions">
+          <nav className="home-tabs" aria-label="Home page">
             {TABS.map(({ id, label }) => (
               <Link key={id} to={`?tab=${id}`} aria-current={home.tab === id ? 'page' : undefined}>
                 {label}
@@ -70,7 +76,9 @@ export function HomePage() {
             ))}
           </nav>
         )}
-        {!home.ready ? (
+        {home.tab === 'following' ? (
+          <FollowingFeed />
+        ) : !home.ready ? (
           <div className="home-shelves">
             {Array.from({ length: 4 }, (_, i) => (
               <SuggestionShelfSkeleton key={i} />
@@ -170,9 +178,9 @@ function useFitsInWindow(ref: RefObject<HTMLElement | null>) {
 type HomeData = ReturnType<typeof useHomeData>
 
 /**
- * Everything the home page loads: the reader's library and the open tab's suggestions (other tabs load when opened).
- * The page waits for all of it so the shelves appear together rather than one by one. A shelf that fails or has
- * nothing to suggest is left out.
+ * Everything the home page loads: the reader's library and the open tab's suggestions (other tabs load when opened, and
+ * Following loads its own). The page waits for all of it so the shelves appear together rather than one by one. A shelf
+ * that fails or has nothing to suggest is left out.
  */
 function useHomeData(signedIn: boolean, requestedTab: string | null) {
   const library = useQuery({ queryKey: ['library'], queryFn: () => apiGet<LibraryItem[]>('/library'), enabled: signedIn })
@@ -219,7 +227,8 @@ function useHomeData(signedIn: boolean, requestedTab: string | null) {
     tab,
     ready: [
       library,
-      ...(tab === 'for-you' ? [next, related, ...authors.map((a) => a.query), genrePicks] : [discover, genres]),
+      ...(tab === 'for-you' ? [next, related, ...authors.map((a) => a.query), genrePicks] : []),
+      ...(tab === 'discover' ? [discover, genres] : []),
     ].every(settled),
     next: next.data,
     moreBy: authors.find((a) => a.shelf)?.shelf,

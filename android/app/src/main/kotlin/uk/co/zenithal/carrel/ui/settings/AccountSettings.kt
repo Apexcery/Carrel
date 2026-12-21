@@ -324,7 +324,7 @@ private fun ProfileRow(profile: Profile) {
     val saving = rememberSaving()
     SettingRow(
         "Profile",
-        if (profile.isPublic) "Public: anyone can see your profile and shelves." else "Private: only you can see your profile and shelves.",
+        if (profile.isPublic) "Public: anyone can see your profile and shelves." else "Private: only you and your followers can see your profile and shelves.",
         editing = false,
         onEdit = {
             saving.run {
@@ -377,7 +377,7 @@ private fun DeleteLibraryRow() {
         danger = true,
     ) {
         Warning(
-            "This deletes every book in your library, along with your ratings, progress, reading history, custom shelves, and imports. " +
+            "This deletes every book in your library, along with your ratings, reviews, progress, reading history, custom shelves, and imports. " +
                 "Your account and username stay. It can’t be undone.",
         )
         PasswordField(password, { password = it }, ::submit)
@@ -416,7 +416,7 @@ private fun DeleteAccountRow(userId: String, onDeleted: () -> Unit) {
         action = "Delete",
         danger = true,
     ) {
-        Warning("This deletes your account, along with your library, ratings, progress, and reading history. It can’t be undone.")
+        Warning("This deletes your account, along with your library, ratings, reviews, progress, and reading history. It can’t be undone.")
         PasswordField(password, { password = it }, ::submit)
         DangerActions("Delete my account", saving, ::submit, enabled = password.isNotEmpty()) { editing = false }
     }

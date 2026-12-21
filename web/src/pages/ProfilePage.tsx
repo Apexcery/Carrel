@@ -1,15 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { ErrorNotice } from '../components/ErrorNotice'
+import { FollowButton, FollowCounts } from '../components/FollowButton'
 import { ImageViewer } from '../components/ImageViewer'
 import { CustomShelfTitle, ReadingStrip, ShelfStrip, ShelfTitle } from '../components/LibraryShelves'
 import { ReadingGoalPanel } from '../components/ReadingGoal'
+import { ReviewCard } from '../components/Reviews'
 import { YearInBooks } from '../components/YearInBooks'
+import { YearReviewBanner } from '../components/YearReviewBanner'
 import { usePageTitle } from '../pageTitle'
 import { useReader } from '../readers'
-import { customShelfItems, shelfItems } from '../shelves'
-import type { ReadingStatus } from '../types'
+import { customShelfItems, reviewedItems, reviewsPath, shelfItems } from '../shelves'
+import type { LibraryItem, ReadingStatus } from '../types'
+import { reviewYear } from '../yearReview'
 import { NOT_FOUND_TITLE, NotFoundPage } from './NotFoundPage'
 
 /** Every shelf, Paused included, in this order; Reading shows its books' progress, on cards. */
@@ -18,19 +22,39 @@ const SHELVES: ReadingStatus[] = ['reading', 'paused', 'want_to_read', 'read', '
 const SHELF_BOOKS = 12
 /** More on Read, which runs the full width of two columns on very wide screens (see .profile-shelves). */
 const READ_SHELF_BOOKS = 24
+/** Newest reviews shown; All reviews has the rest. */
+const PROFILE_REVIEWS = 3
 
 /**
- * A reader's profile at /@username: every shelf and their year so far. Anyone can see a public profile (and its public
- * custom shelves); a private one only its reader.
+ * A reader's profile at /@username: every shelf and their year so far, and their follows. Anyone can see a public
+ * profile (and its public custom shelves); a private one its reader and their approved followers. Other signed-in
+ * readers see that it's private, and can ask to follow.
  */
 export function ProfilePage() {
   const handle = useParams().handle ?? ''
   // The route matches any single segment, so this page also answers addresses that aren't profiles.
   const username = handle.startsWith('@') ? handle.slice(1) : ''
-  const { reader, isOwn, notFound, error, refetch } = useReader(username)
+  const { reader, isOwn, restricted, notFound, error, refetch } = useReader(username)
+  // The note stays with this history entry, so only while it's still closed.
+  const yearReviewClosed =
+    (useLocation().state as { yearReviewClosed?: boolean } | null)?.yearReviewClosed && reviewYear() === null
   // Set here for a missing profile too, since this runs after NotFoundPage's own.
-  usePageTitle(!username || notFound ? NOT_FOUND_TITLE : `@${reader?.username ?? username}`)
+  usePageTitle(!username || (notFound && !restricted) ? NOT_FOUND_TITLE : `@${reader?.username ?? restricted?.username ?? username}`)
 
+  if (restricted) {
+    return (
+      <section className="profile-main">
+        <header className="library-header profile-header">
+          <Avatar url={null} size="large" />
+          <div className="profile-title">
+            <ProfileName username={restricted.username} />
+          </div>
+        </header>
+        <p className="muted">This profile is private. Its reader approves who can see it.</p>
+        <FollowButton username={restricted.username} follow={restricted.follow} isPublic={false} />
+      </section>
+    )
+  }
   if (!username || notFound) {
     return <NotFoundPage />
   }
@@ -45,6 +69,9 @@ export function ProfilePage() {
   return (
     <div className="profile-layout">
       <section className="profile-main">
+        {/* Sent here from Year in Review while it's closed. */}
+        {yearReviewClosed && <p className="notice year-review-banner">Year in Review comes back on 25 December.</p>}
+        {isOwn && <YearReviewBanner username={reader.username} />}
         <header className="library-header profile-header">
           <ProfilePicture url={reader.avatarUrl} username={reader.username} />
           <div className="profile-title">
@@ -55,6 +82,10 @@ export function ProfilePage() {
             </p>
           </div>
         </header>
+        <div className="profile-follows">
+          <FollowCounts username={reader.username} following={reader.followingCount} followers={reader.followersCount} />
+          {!isOwn && <FollowButton username={reader.username} follow={reader.follow} isPublic={reader.isPublic} />}
+        </div>
 
         {/* Custom shelves can hold books that aren't in the library. */}
         {library.length === 0 && reader.shelves.every((shelf) => shelf.books.length === 0) ? (
@@ -108,12 +139,54 @@ export function ProfilePage() {
             })}
           </div>
         )}
+
+        <ProfileReviews library={library} username={reader.username} isOwn={isOwn} />
       </section>
       <aside className="profile-year">
         <ReadingGoalPanel items={library} goals={reader.goals} username={reader.username} isOwn={isOwn} />
         <YearInBooks items={library} username={reader.username} isOwn={isOwn} />
       </aside>
     </div>
+  )
+}
+
+/**
+ * The reader's newest reviews, with All reviews for the rest. Visitors only get public ones from the API, and see the
+ * section only when there are some.
+ */
+function ProfileReviews({ library, username, isOwn }: { library: LibraryItem[]; username: string; isOwn: boolean }) {
+  const reviews = reviewedItems(library)
+  if (reviews.length === 0 && !isOwn) {
+    return null
+  }
+  return (
+    <section className="profile-reviews">
+      <h2 className="section-title">
+        {reviews.length === 0 ? (
+          'Reviews'
+        ) : (
+          <Link to={reviewsPath(username)} className="shelf-title-link">
+            Reviews ({reviews.length})
+          </Link>
+        )}
+      </h2>
+      {reviews.length === 0 ? (
+        <p className="muted">No reviews yet. Write one on a book’s page, under your rating.</p>
+      ) : (
+        <>
+          <div className="review-list">
+            {reviews.slice(0, PROFILE_REVIEWS).map((reviewed) => (
+              <ReviewCard key={reviewed.item.entry.id} reviewed={reviewed} username={username} isOwn={isOwn} short />
+            ))}
+          </div>
+          {reviews.length > PROFILE_REVIEWS && (
+            <Link to={reviewsPath(username)} className="link-button review-all">
+              All reviews
+            </Link>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 

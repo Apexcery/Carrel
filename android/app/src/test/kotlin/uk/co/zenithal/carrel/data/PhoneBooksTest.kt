@@ -115,4 +115,20 @@ class PhoneBooksTest {
         assertNull(replacing(save(ReadingStatus.Reading, "2026-10-08", reads = history), save(ReadingStatus.Reading, "2026-10-08", 5.0)))
         assertNull(replacing(save(ReadingStatus.Reading, "2026-10-08", 5.0), save(ReadingStatus.Reading, "2026-10-08", reads = history)))
     }
+
+    @Test
+    fun keepsAWaitingReviewWhenALaterSaveLeavesItAlone() {
+        val reviewed = save(ReadingStatus.Read, "2026-10-08").copy(review = ReviewInput("Loved it."))
+        val rated = save(ReadingStatus.Read, "2026-10-09").copy(rating = 4.0)
+        assertEquals(rated.copy(today = "2026-10-08", review = ReviewInput("Loved it.")), replacing(reviewed, rated))
+        assertEquals(reviewed.copy(today = "2026-10-09"), replacing(rated, reviewed))
+    }
+
+    @Test
+    fun keepsBothOfTwoReviewChanges() {
+        // Each one's dates depend on the review before it, so both go.
+        val first = save(ReadingStatus.Read, "2026-10-08").copy(review = ReviewInput("Loved it."))
+        val second = save(ReadingStatus.Read, "2026-10-08").copy(review = ReviewInput("Loved it, mostly."))
+        assertNull(replacing(first, second))
+    }
 }

@@ -22,6 +22,48 @@ namespace Carrel.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Carrel.Api.Data.Activity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<long>("LibraryEntryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("library_entry_id");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_activities");
+
+                    b.HasIndex("LibraryEntryId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_activities_library_entry_id_kind");
+
+                    b.HasIndex("UserId", "OccurredAt")
+                        .HasDatabaseName("ix_activities_user_id_occurred_at");
+
+                    b.ToTable("activities", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_activities_kind", "kind in ('started', 'finished', 'did_not_finish', 'reviewed')");
+                        });
+                });
+
             modelBuilder.Entity("Carrel.Api.Data.Author", b =>
                 {
                     b.Property<long>("Id")
@@ -386,6 +428,38 @@ namespace Carrel.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Carrel.Api.Data.Follow", b =>
+                {
+                    b.Property<Guid>("FollowerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("follower_id");
+
+                    b.Property<Guid>("FolloweeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("followee_id");
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("approved");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("FollowerId", "FolloweeId")
+                        .HasName("pk_follows");
+
+                    b.HasIndex("FolloweeId", "Approved")
+                        .HasDatabaseName("ix_follows_followee_id_approved");
+
+                    b.ToTable("follows", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_follows_not_self", "follower_id <> followee_id");
+                        });
+                });
+
             modelBuilder.Entity("Carrel.Api.Data.Genre", b =>
                 {
                     b.Property<long>("Id")
@@ -495,6 +569,26 @@ namespace Carrel.Api.Data.Migrations
                         .HasColumnType("numeric(2,1)")
                         .HasColumnName("rating");
 
+                    b.Property<string>("Review")
+                        .HasColumnType("text")
+                        .HasColumnName("review");
+
+                    b.Property<bool>("ReviewContainsSpoilers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_contains_spoilers");
+
+                    b.Property<DateTimeOffset?>("ReviewEditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_edited_at");
+
+                    b.Property<bool>("ReviewIsPrivate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_is_private");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
                     b.Property<int>("Row")
                         .HasColumnType("integer")
                         .HasColumnName("row");
@@ -589,6 +683,30 @@ namespace Carrel.Api.Data.Migrations
                         .HasColumnType("numeric(2,1)")
                         .HasColumnName("rating");
 
+                    b.Property<string>("Review")
+                        .HasColumnType("text")
+                        .HasColumnName("review");
+
+                    b.Property<bool>("ReviewContainsSpoilers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_contains_spoilers");
+
+                    b.Property<DateTimeOffset?>("ReviewEditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_edited_at");
+
+                    b.Property<bool>("ReviewHidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_hidden");
+
+                    b.Property<bool>("ReviewIsPrivate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("review_is_private");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -617,6 +735,10 @@ namespace Carrel.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_library_entries_user_id_book_id");
 
+                    b.HasIndex("UserId", "ReviewedAt")
+                        .HasDatabaseName("ix_library_entries_user_id_reviewed_at")
+                        .HasFilter("reviewed_at is not null");
+
                     b.HasIndex("UserId", "Status")
                         .HasDatabaseName("ix_library_entries_user_id_status");
 
@@ -631,6 +753,8 @@ namespace Carrel.Api.Data.Migrations
                             t.HasCheckConstraint("ck_library_entries_progress_value", "progress_value >= 0");
 
                             t.HasCheckConstraint("ck_library_entries_rating", "rating between 0.5 and 5 and mod(rating * 2, 1) = 0");
+
+                            t.HasCheckConstraint("ck_library_entries_review", "(review is null) = (reviewed_at is null)");
 
                             t.HasCheckConstraint("ck_library_entries_status", "status in ('want_to_read', 'reading', 'paused', 'read', 'did_not_finish')");
                         });
@@ -880,6 +1004,18 @@ namespace Carrel.Api.Data.Migrations
                     b.ToTable("series", (string)null);
                 });
 
+            modelBuilder.Entity("Carrel.Api.Data.Activity", b =>
+                {
+                    b.HasOne("Carrel.Api.Data.LibraryEntry", "LibraryEntry")
+                        .WithMany()
+                        .HasForeignKey("LibraryEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_activities_library_entries_library_entry_id");
+
+                    b.Navigation("LibraryEntry");
+                });
+
             modelBuilder.Entity("Carrel.Api.Data.BookAuthor", b =>
                 {
                     b.HasOne("Carrel.Api.Data.Author", "Author")
@@ -974,6 +1110,23 @@ namespace Carrel.Api.Data.Migrations
                         .HasConstraintName("fk_editions_books_book_id");
 
                     b.Navigation("Book");
+                });
+
+            modelBuilder.Entity("Carrel.Api.Data.Follow", b =>
+                {
+                    b.HasOne("Carrel.Api.Data.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("FolloweeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_follows_profiles_followee_id");
+
+                    b.HasOne("Carrel.Api.Data.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("FollowerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_follows_profiles_follower_id");
                 });
 
             modelBuilder.Entity("Carrel.Api.Data.ImportItem", b =>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Carrel.Api.Books;
 using Carrel.Api.Data;
+using Carrel.Api.Library;
 
 namespace Carrel.Api.Imports;
 
@@ -31,7 +32,12 @@ public record ParsedRow(
     decimal? ProgressValue = null,
     decimal? ProgressPercent = null,
     string[]? Shelves = null,
-    bool ShelveOnly = false);
+    bool ShelveOnly = false,
+    ImportedReview? Review = null);
+
+/// <summary>A review from an export. Only Carrel's own exports say whether it's private and when it was written.</summary>
+public record ImportedReview(string Text, bool ContainsSpoilers, bool IsPrivate = false, DateTimeOffset? ReviewedAt = null,
+    DateTimeOffset? EditedAt = null);
 
 /// <summary>Reads Goodreads, StoryGraph, and Carrel CSV exports, telling them apart by their columns.</summary>
 public static class ImportParser
@@ -137,8 +143,14 @@ public static class ImportParser
             rating,
             ParseDate(f.GetValueOrDefault("Date Added")),
             BuildReads(status, dated, ReadCount(f.GetValueOrDefault("Read Count"))),
-            Shelves: GoodreadsShelves(f.GetValueOrDefault("Bookshelves", "")));
+            Shelves: GoodreadsShelves(f.GetValueOrDefault("Bookshelves", "")),
+            // Private Notes stay behind: they were never meant to be shown.
+            Review: ReviewText.FromHtml(f.GetValueOrDefault("My Review")) is { } review
+                ? new ImportedReview(review, IsTrue(f.GetValueOrDefault("Spoiler")))
+                : null);
     }
+
+    private static bool IsTrue(string? text) => string.Equals(text, "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The custom shelves in Goodreads' Bookshelves column (comma-separated), leaving out its status shelves and the
@@ -205,7 +217,9 @@ public static class ImportParser
             status,
             rating,
             ParseDate(f.GetValueOrDefault("Date Added")),
-            BuildReads(status, dated, ReadCount(f.GetValueOrDefault("Read Count"))));
+            BuildReads(status, dated, ReadCount(f.GetValueOrDefault("Read Count"))),
+            // StoryGraph's export doesn't say which reviews hold spoilers.
+            Review: ReviewText.FromHtml(f.GetValueOrDefault("Review")) is { } review ? new ImportedReview(review, false) : null);
     }
 
     /// <summary>
@@ -258,7 +272,23 @@ public static class ImportParser
             percent,
             shelves,
             // Without shelves, a row with no status is a want-to-read book, as before.
-            statusText.Length == 0 && shelves.Length > 0);
+            statusText.Length == 0 && shelves.Length > 0,
+            CarrelReview(f));
+    }
+
+    /// <summary>The review from a Carrel export: plain text already, so only its line breaks and length are tidied.</summary>
+    private static ImportedReview? CarrelReview(Dictionary<string, string> f)
+    {
+        if (ReviewText.Shorten(ReviewText.Normalise(f.GetValueOrDefault("Review"))) is not { } text)
+        {
+            return null;
+        }
+        DateTimeOffset? Time(string column) =>
+            DateTimeOffset.TryParseExact(f.GetValueOrDefault(column), CarrelCsv.AddedFormat, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var at) ? at : null;
+        var reviewedAt = Time("Date Reviewed");
+        return new ImportedReview(text, IsTrue(f.GetValueOrDefault("Review Contains Spoilers")), IsTrue(f.GetValueOrDefault("Review Private")),
+            reviewedAt, reviewedAt is null ? null : Time("Date Review Edited"));
     }
 
     private static string[] CarrelShelves(Dictionary<string, string> f) =>

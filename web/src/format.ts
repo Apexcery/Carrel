@@ -39,6 +39,11 @@ export function otherCredits(contributors: Contributor[]): string[] {
   })
 }
 
+/** A moment ("2026-12-03T10:00:00+00:00") as the reader's own date, "3 December 2026". */
+export function formatLongDate(timestamp: string): string {
+  return new Date(timestamp).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
 /** "2006-07-17" as "17 Jul 2006", without timezone shifts. */
 export function formatDate(isoDate: string | null): string | null {
   if (!isoDate) {

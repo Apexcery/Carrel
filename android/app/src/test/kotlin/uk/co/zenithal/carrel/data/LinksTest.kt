@@ -24,6 +24,10 @@ class LinksTest {
         assertEquals(Destination.ReaderShelf("reader", ReadingStatus.WantToRead), link("/@reader/shelves/want-to-read"))
         assertEquals(Destination.OwnShelf(ReadingStatus.Read), link("/shelves/read"))
         assertEquals(Destination.ReaderCustomShelf("reader", 12), link("/@reader/shelves/custom/12"))
+        assertEquals(Destination.YearReview("reader"), link("/@reader/year"))
+        assertEquals(Destination.Reviews("reader"), link("/@reader/reviews"))
+        assertEquals(Destination.FollowList("reader", FollowListKind.Followers), link("/@reader/followers"))
+        assertEquals(Destination.FollowList("reader", FollowListKind.Following), link("/@reader/following"))
     }
 
     @Test
@@ -41,6 +45,7 @@ class LinksTest {
         assertNull(link("/authors/hardcover/1%2F..%2Faccount"))
         assertNull(link("/@a"))
         assertNull(link("/@reader/shelves/favourites"))
+        assertNull(link("/@reader/follows"))
         assertNull(link("/@reader/shelves/custom/favourites"))
         assertNull(link("/genres/Science%20Fiction"))
         assertNull(linkDestination("https://example.com/books/12", hosts))

@@ -1,6 +1,6 @@
 import { CONTACT_EMAIL } from '../legal'
 
-/** The contact address for the privacy and copyright pages, or a note that it's on its way. */
+/** The contact address for the terms, privacy, and copyright pages, or a note that it's on its way. */
 export function Contact({ subject }: { subject: string }) {
   if (!CONTACT_EMAIL) {
     return (

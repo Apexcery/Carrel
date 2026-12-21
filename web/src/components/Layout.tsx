@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useSession } from '../auth'
+import { useOwnFollows } from '../follows'
 import { useProfile } from '../profile'
 import { profilePath } from '../shelves'
 import { isMembersOnly, signInPath } from '../signIn'
@@ -38,6 +39,7 @@ function Footer() {
       <nav className="colophon-links" aria-label="About Carrel">
         <Link to="/changelog">What’s new</Link>
         <Link to="/android">Android app</Link>
+        <Link to="/terms">Terms</Link>
         <Link to="/privacy">Privacy</Link>
         <Link to="/copyright">Copyright</Link>
       </nav>
@@ -71,6 +73,7 @@ function Account() {
           <BookIcon />
         </NavLink>
       </Tooltip>
+      {signedIn && username && <FollowRequestsLink />}
       {signedIn && username && (
         <NavLink to={profilePath(username)} className="account-profile">
           <Avatar url={profile.avatarUrl} size="small" />
@@ -92,6 +95,37 @@ function Account() {
         </Link>
       )}
     </div>
+  )
+}
+
+/** Requests to follow the reader, with how many are waiting; only there while some are. */
+function FollowRequestsLink() {
+  const count = useOwnFollows().data?.requests.length ?? 0
+  if (count === 0) {
+    return null
+  }
+  const label = `${count} follow ${count === 1 ? 'request' : 'requests'}`
+  return (
+    <Tooltip content={label}>
+      <NavLink to="/follow-requests" className="account-requests" aria-label={label}>
+        <UserPlusIcon />
+        <span className="count-badge" aria-hidden="true">
+          {count}
+        </span>
+      </NavLink>
+    </Tooltip>
+  )
+}
+
+/** The "user-plus" icon from Lucide (lucide.dev, ISC licence). */
+function UserPlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <line x1="19" x2="19" y1="8" y2="14" />
+      <line x1="22" x2="16" y1="11" y2="11" />
+    </svg>
   )
 }
 
