@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import uk.co.zenithal.carrel.BuildConfig
 import uk.co.zenithal.carrel.data.LIBRARY_PATH
+import uk.co.zenithal.carrel.data.LibraryBook
 import uk.co.zenithal.carrel.data.LibraryItem
 import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.Profile
@@ -51,7 +52,7 @@ import uk.co.zenithal.carrel.ui.theme.Carrel
 /** Newest reviews on a profile; the heading opens the rest. */
 private const val PROFILE_REVIEWS = 3
 
-/** Longer reviews are cut here on a profile, with "Read more" for the rest. */
+/** Longer reviews are cut here on a profile and in the feed, with "Read more" for the rest. */
 private const val SHORT_REVIEW = 600
 
 /**
@@ -90,7 +91,7 @@ fun ReviewsScreen(username: String, profile: Profile?, openBook: (path: String) 
         val owner = if (own) null else reader.loaded.data?.username ?: username
         when {
             // First, since a saved copy stays after the profile goes private, as on the profile.
-            error?.status == 404 -> NotFound()
+            error?.status == 404 || (!own && reader.loaded.data?.restricted == true) -> NotFound()
             items != null -> {
                 val reviews = reviewedItems(items)
                 Kicker(if (owner == null) "Your reviews" else "@$owner")
@@ -140,7 +141,7 @@ private fun ReviewCard(item: LibraryItem, review: Review, owner: String?, openBo
             val notes = if (owner == null) listOfNotNull("Private".takeIf { review.isPrivate }, "Contains spoilers".takeIf { review.containsSpoilers }) else emptyList()
             Text((listOf(reviewDates(review)) + notes).joinToString(" · "), style = Carrel.type.mono, color = colors.inkSoft)
             ReviewBody(review, hideSpoilers = owner != null, short = short, modifier = Modifier.padding(top = 6.dp))
-            if (owner != null) LinkButton("Report", { reportReview(context, owner, item) }, color = colors.inkFaint)
+            if (owner != null) LinkButton("Report", { reportReview(context, owner, item.book) }, color = colors.inkFaint)
         }
     }
 }
@@ -169,12 +170,12 @@ internal fun ReviewBody(review: Review, hideSpoilers: Boolean, short: Boolean = 
 }
 
 /** Emails Carrel about another reader's review, naming the reader and the book (whose page address has its id). */
-private fun reportReview(context: Context, username: String, item: LibraryItem) {
+internal fun reportReview(context: Context, username: String, book: LibraryBook) {
     val site = BuildConfig.WEBSITE_URL
     val email = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
         .putExtra(Intent.EXTRA_EMAIL, arrayOf(CONTACT_EMAIL))
         .putExtra(Intent.EXTRA_SUBJECT, "Report a review by @$username")
-        .putExtra(Intent.EXTRA_TEXT, "@$username’s review of ${item.book.title} ($site/books/${item.book.id}), on $site/@$username/reviews\n\nWhat’s wrong with it:\n")
+        .putExtra(Intent.EXTRA_TEXT, "@$username’s review of ${book.title} ($site/books/${book.id}), on $site/@$username/reviews\n\nWhat’s wrong with it:\n")
     try {
         context.startActivity(email)
     } catch (_: ActivityNotFoundException) {

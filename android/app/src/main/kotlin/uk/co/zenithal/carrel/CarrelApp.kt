@@ -16,6 +16,7 @@ import uk.co.zenithal.carrel.data.CarrelDatabase
 import uk.co.zenithal.carrel.data.ChangesDatabase
 import uk.co.zenithal.carrel.data.Connectivity
 import uk.co.zenithal.carrel.data.CarrelJson
+import uk.co.zenithal.carrel.data.FollowChanges
 import uk.co.zenithal.carrel.data.GoalChanges
 import uk.co.zenithal.carrel.data.LibraryChanges
 import uk.co.zenithal.carrel.data.OnlineLibraries
@@ -57,6 +58,7 @@ class AppContainer(context: Context, val scope: CoroutineScope) {
     val outbox = Outbox(context, ChangesDatabase.create(context).changes()) { (session.state.value as? Session.SignedIn)?.userId }
     val library = LibraryChanges(api, store, outbox)
     val goals = GoalChanges(api, store)
+    val follows = FollowChanges(api, store)
     val shelves = ShelfChanges(api, store, outbox)
     private val phoneBooksDatabase = PhoneBooksDatabase.create(context)
     val phoneBooks = PhoneBooks(context, phoneBooksDatabase.books(), context.getSharedPreferences("reading", Context.MODE_PRIVATE))

@@ -291,6 +291,64 @@ export interface Reader {
   library: LibraryItem[]
   /** Another reader's public shelves; all of the signed-in reader's own. */
   shelves: CustomShelf[]
+  /** Approved follows only; requests don't count. */
+  followingCount: number
+  followersCount: number
+  /** Where the viewer stands with this reader; null signed out, and on the reader's own profile. */
+  follow: FollowState | null
+  /**
+   * A private profile seen by a signed-in reader who isn't an approved follower: only the username and follow state,
+   * so they can ask to follow.
+   */
+  restricted: boolean
+}
+
+/** Requested is a request to follow a private profile, waiting for its reader. */
+export type FollowState = 'none' | 'requested' | 'following'
+
+export interface FollowResult {
+  follow: FollowState
+}
+
+/** A reader in a follower list or the requests list. */
+export interface ReaderSummary {
+  username: string
+  avatarUrl: string | null
+}
+
+/** A page of a follower or following list, and how many in the whole list have profiles the viewer can't see. */
+export interface FollowList {
+  readers: ReaderSummary[]
+  hasMore: boolean
+  hidden: number
+}
+
+/** The signed-in reader's own follow counts, and the requests to follow them, newest first. */
+export interface OwnFollows {
+  followingCount: number
+  followersCount: number
+  requests: (ReaderSummary & { requestedAt: string })[]
+}
+
+export type ActivityKind = 'started' | 'finished' | 'did_not_finish' | 'reviewed'
+
+/** Something a reader the signed-in reader follows did with a book. */
+export interface FeedItem {
+  id: number
+  kind: ActivityKind
+  occurredAt: string
+  reader: ReaderSummary
+  book: LibraryItem['book']
+  /** As it is now, for a book finished or reviewed. */
+  rating: number | null
+  /** For a review only. */
+  review: Review | null
+}
+
+/** A page of the feed, latest first; next asks for the page after it, and is null on the last. */
+export interface Feed {
+  items: FeedItem[]
+  next: string | null
 }
 
 export interface UsernameAvailability {

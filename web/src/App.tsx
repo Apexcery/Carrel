@@ -12,6 +12,7 @@ import { ChangelogPage } from './pages/ChangelogPage'
 import { ChooseUsernamePage } from './pages/ChooseUsernamePage'
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage'
 import { CopyrightPage } from './pages/CopyrightPage'
+import { FollowListPage, FollowRequestsPage } from './pages/FollowPages'
 import { GenrePage } from './pages/GenrePage'
 import { GenresPage } from './pages/GenresPage'
 import { HomePage } from './pages/HomePage'
@@ -92,11 +93,14 @@ function App() {
         <Route element={<RequireSignIn />}>
           {/* Shelves' old address, from before they were under the reader's profile. */}
           <Route path="shelves/:slug" element={<OwnShelfRedirect />} />
+          <Route path="follow-requests" element={<FollowRequestsPage />} />
         </Route>
         {/* Profiles are at /@username; a route can't match part of a segment, so the pages check for the @. */}
         <Route path=":handle" element={<ProfilePage />} />
         <Route path=":handle/year" element={<YearReviewPage />} />
         <Route path=":handle/reviews" element={<ReviewsPage />} />
+        <Route path=":handle/followers" element={<FollowListPage kind="followers" />} />
+        <Route path=":handle/following" element={<FollowListPage kind="following" />} />
         <Route path=":handle/shelves/:slug" element={<ShelfPage />} />
         <Route path=":handle/shelves/custom/:id" element={<CustomShelfPage />} />
         <Route path="*" element={<NotFoundPage />} />

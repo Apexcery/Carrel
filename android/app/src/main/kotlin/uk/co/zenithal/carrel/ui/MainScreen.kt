@@ -17,6 +17,8 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -35,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -50,6 +54,9 @@ import kotlinx.serialization.Serializable
 import uk.co.zenithal.carrel.LocalContainer
 import uk.co.zenithal.carrel.auth.Session
 import uk.co.zenithal.carrel.data.Destination
+import uk.co.zenithal.carrel.data.FollowListKind
+import uk.co.zenithal.carrel.data.OWN_FOLLOWS_PATH
+import uk.co.zenithal.carrel.data.OwnFollows
 import uk.co.zenithal.carrel.data.GenreLink
 import uk.co.zenithal.carrel.data.LIBRARY_PATH
 import uk.co.zenithal.carrel.data.LibrarySerializer
@@ -63,6 +70,8 @@ import uk.co.zenithal.carrel.ui.browse.GenreScreen
 import uk.co.zenithal.carrel.ui.browse.GenresScreen
 import uk.co.zenithal.carrel.ui.browse.SeriesScreen
 import uk.co.zenithal.carrel.ui.home.HomeScreen
+import uk.co.zenithal.carrel.ui.you.FollowListScreen
+import uk.co.zenithal.carrel.ui.you.FollowRequestsScreen
 import uk.co.zenithal.carrel.ui.you.ProfileSection
 import uk.co.zenithal.carrel.ui.you.ReaderCustomShelfScreen
 import uk.co.zenithal.carrel.ui.you.ReaderScreen
@@ -125,9 +134,12 @@ import kotlin.reflect.KClass
 @Serializable data class ReaderRoute(val username: String)
 @Serializable data class ReaderShelfRoute(val username: String, val slug: String)
 @Serializable data class ReaderCustomShelfRoute(val username: String, val id: Long)
+/** A reader's followers or the readers they follow, by FollowListKind's name, as SignInRoute. */
+@Serializable data class FollowListRoute(val username: String, val kind: String)
+/** Requests to follow the signed-in reader. */
+@Serializable data object FollowRequestsRoute
 /** Anyone's Year in Review, the signed-in reader's own included. */
 @Serializable data class YearReviewRoute(val username: String)
-
 @Serializable data class ReviewsRoute(val username: String)
 /** A shared or scanned book's ISBN, looked up, then the book opens; or a search for `fallback` (if any) when no book has it. */
 @Serializable data class FindBookRoute(val isbn: String, val fallback: String)
@@ -169,6 +181,10 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
     val openSeries = { id: Int, fromBook: Int? -> nav.navigate(SeriesRoute(id, fromBook)) }
     val openAuthor = { id: Int -> nav.navigate(AuthorRoute(id)) }
     val openGenre = { genre: GenreLink -> nav.navigate(GenreRoute(genre.slug)) }
+    // The reader's own profile is the You tab.
+    val openReader = { username: String ->
+        if (profile?.username.equals(username, ignoreCase = true)) openTab(nav, YouRoute) else nav.navigate(ReaderRoute(username))
+    }
     // A search from a link or share, run once the Search tab shows.
     var searchFor by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -195,6 +211,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                 if (own(destination.username)) nav.navigate(ShelfRoute(destination.status.slug)) else nav.navigate(ReaderShelfRoute(destination.username, destination.status.slug))
             is Destination.YearReview -> nav.navigate(YearReviewRoute(destination.username))
             is Destination.Reviews -> nav.navigate(ReviewsRoute(destination.username))
+            is Destination.FollowList -> nav.navigate(FollowListRoute(destination.username, destination.kind.name))
             is Destination.ReaderCustomShelf ->
                 if (own(destination.username)) nav.navigate(CustomShelfRoute(destination.id)) else nav.navigate(ReaderCustomShelfRoute(destination.username, destination.id))
             is Destination.OwnShelf -> if (profile != null) nav.navigate(ShelfRoute(destination.status.slug)) else openTab(nav, LibraryRoute)
@@ -219,13 +236,14 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
     Scaffold(
         containerColor = paper,
         topBar = { if (profile != null) SyncBar() },
-        bottomBar = { if (!signingIn) TabBar(nav) },
+        bottomBar = { if (!signingIn) TabBar(nav, signedIn = profile != null) },
     ) { padding ->
         NavHost(nav, startDestination = HomeRoute, modifier = Modifier.padding(padding)) {
             composable<HomeRoute> {
                 HomeScreen(
                     signedIn = profile != null,
                     openBook,
+                    openReader,
                     { nav.navigate(ReadingRoute(resume = true)) },
                     profile?.username?.let { username -> { nav.navigate(YearReviewRoute(username)) } },
                 )
@@ -235,6 +253,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                     openBook,
                     openSeries,
                     openAuthor,
+                    openReader,
                     openGenre,
                     { nav.navigate(GenresRoute) },
                     { isbn -> nav.navigate(FindBookRoute(isbn, fallback = "")) },
@@ -288,9 +307,21 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
             }
             composable<ReaderRoute> { backStackEntry ->
                 val username = backStackEntry.toRoute<ReaderRoute>().username
-                ReaderScreen(username, openBook, { status -> nav.navigate(ReaderShelfRoute(username, status.slug)) }, { nav.navigate(ReviewsRoute(username)) }) { id ->
-                    nav.navigate(ReaderCustomShelfRoute(username, id))
-                }
+                ReaderScreen(
+                    username,
+                    openBook,
+                    { status -> nav.navigate(ReaderShelfRoute(username, status.slug)) },
+                    { nav.navigate(ReviewsRoute(username)) },
+                    { id -> nav.navigate(ReaderCustomShelfRoute(username, id)) },
+                ) { kind -> nav.navigate(FollowListRoute(username, kind.name)) }
+            }
+            composable<FollowListRoute> { backStackEntry ->
+                val route = backStackEntry.toRoute<FollowListRoute>()
+                val own = profile?.username.equals(route.username, ignoreCase = true)
+                FollowListScreen(route.username, FollowListKind.valueOf(route.kind), own, openReader)
+            }
+            composable<FollowRequestsRoute> {
+                if (profile != null) FollowRequestsScreen(openReader)
             }
             composable<ReaderShelfRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<ReaderShelfRoute>()
@@ -374,6 +405,8 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                         { username -> nav.navigate(YearReviewRoute(username)) },
                         openBook,
                         { username -> nav.navigate(ReviewsRoute(username)) },
+                        { kind -> profile?.username?.let { nav.navigate(FollowListRoute(it, kind.name)) } },
+                        { nav.navigate(FollowRequestsRoute) },
                     ) { nav.navigate(SettingsRoute) }
                 }
             }
@@ -414,11 +447,13 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
 }
 
 @Composable
-private fun TabBar(nav: NavHostController) {
+private fun TabBar(nav: NavHostController, signedIn: Boolean) {
     val colors = Carrel.colors
     // The tab a page was opened from stays selected while it's showing.
     val stack by nav.currentBackStack.collectAsState()
     val current = stack.lastOrNull { e -> TABS.any { e.destination.hasRoute(it.type) } }?.destination
+    // Requests to follow the reader, counted on the You tab.
+    val requests = rememberLoaded(if (signedIn) OWN_FOLLOWS_PATH else null, OwnFollows.serializer()).loaded.data?.requests?.size ?: 0
     Column {
         HorizontalDivider(color = colors.rule)
         NavigationBar(containerColor = colors.paper, tonalElevation = 0.dp) {
@@ -426,7 +461,17 @@ private fun TabBar(nav: NavHostController) {
                 NavigationBarItem(
                     selected = current?.hasRoute(tab.type) == true,
                     onClick = { openTab(nav, tab.route) },
-                    icon = { Icon(tab.icon, contentDescription = null) },
+                    icon = {
+                        if (tab.route == YouRoute && requests > 0) {
+                            BadgedBox(badge = {
+                                Badge(containerColor = colors.accent, contentColor = colors.onAccent) {
+                                    Text("$requests", modifier = Modifier.semantics { contentDescription = "$requests follow ${if (requests == 1) "request" else "requests"}" })
+                                }
+                            }) { Icon(tab.icon, contentDescription = null) }
+                        } else {
+                            Icon(tab.icon, contentDescription = null)
+                        }
+                    },
                     label = { Text(tab.label.uppercase(), style = Carrel.type.mono.copy(letterSpacing = 0.1.em)) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.accent,
@@ -496,11 +541,21 @@ private fun YouPage(
     openYearReview: (username: String) -> Unit,
     openBook: (path: String) -> Unit,
     openReviews: (username: String) -> Unit,
+    openFollowList: (FollowListKind) -> Unit,
+    openFollowRequests: () -> Unit,
     openSettings: () -> Unit,
 ) {
     val colors = Carrel.colors
     if (profile != null && session is Session.SignedIn) {
-        ProfileSection(profile, { profile.username?.let(openYearReview) }, openBook, { profile.username?.let(openReviews) }, openSettings)
+        ProfileSection(
+            profile,
+            { profile.username?.let(openYearReview) },
+            openBook,
+            { profile.username?.let(openReviews) },
+            openSettings,
+            openFollowList,
+            openFollowRequests,
+        )
     } else {
         // Appearance is in Settings, and needs no account.
         Box(Modifier.fillMaxWidth()) {

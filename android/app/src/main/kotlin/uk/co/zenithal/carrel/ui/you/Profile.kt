@@ -54,6 +54,9 @@ import kotlinx.coroutines.launch
 import uk.co.zenithal.carrel.BuildConfig
 import uk.co.zenithal.carrel.LocalContainer
 import uk.co.zenithal.carrel.data.ApiException
+import uk.co.zenithal.carrel.data.FollowListKind
+import uk.co.zenithal.carrel.data.OWN_FOLLOWS_PATH
+import uk.co.zenithal.carrel.data.OwnFollows
 import uk.co.zenithal.carrel.data.LIBRARY_PATH
 import uk.co.zenithal.carrel.data.LibraryItem
 import uk.co.zenithal.carrel.data.LibrarySerializer
@@ -90,13 +93,34 @@ import kotlin.math.roundToInt
  * reviews. While Year in Review is open, a banner above points to it.
  */
 @Composable
-fun ProfileSection(profile: Profile, openYearReview: () -> Unit, openBook: (path: String) -> Unit, openReviews: () -> Unit, openSettings: () -> Unit) {
+fun ProfileSection(
+    profile: Profile,
+    openYearReview: () -> Unit,
+    openBook: (path: String) -> Unit,
+    openReviews: () -> Unit,
+    openSettings: () -> Unit,
+    openFollowList: (FollowListKind) -> Unit,
+    openFollowRequests: () -> Unit,
+) {
     val library = rememberLoaded(LIBRARY_PATH, LibrarySerializer)
     val items = library.loaded.data
     val year = LocalDateTime.now().year
+    val follows = rememberLoaded(OWN_FOLLOWS_PATH, OwnFollows.serializer()).loaded.data
 
     YearReviewBanner(openYearReview, Modifier.padding(bottom = 28.dp))
     Header(profile, items?.size, openSettings)
+    if (follows != null) {
+        FollowCounts(follows.followingCount, follows.followersCount, openFollowList, Modifier.padding(top = 8.dp))
+        val requests = follows.requests.size
+        if (requests > 0) {
+            LinkButton(
+                "$requests follow ${if (requests == 1) "request" else "requests"}",
+                openFollowRequests,
+                Modifier.padding(top = 4.dp),
+                color = Carrel.colors.accent,
+            )
+        }
+    }
     when {
         items != null -> {
             ReadingGoal(items, profile.goals, year)

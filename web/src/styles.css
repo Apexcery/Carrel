@@ -530,9 +530,38 @@ a.primary-button:hover {
 }
 
 .account-settings svg,
-.account-reading svg {
+.account-reading svg,
+.account-requests svg {
   width: 1.15rem;
   height: 1.15rem;
+}
+
+/* Requests to follow the reader, with how many are waiting. */
+.account-requests {
+  position: relative;
+  display: inline-flex;
+  align-self: center;
+  color: var(--ink-soft);
+}
+
+.account-requests:hover,
+.account-requests[aria-current='page'] {
+  color: var(--accent);
+}
+
+.count-badge {
+  position: absolute;
+  top: -0.5em;
+  right: -0.75em;
+  min-width: 1.5em;
+  padding: 0.1em 0.35em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: 1.2;
+  text-align: center;
 }
 
 /* The reader's picture and username, linking to their profile. */
@@ -796,15 +825,18 @@ a.primary-button:hover {
   max-width: 34em;
 }
 
-/* Signed in, the home page's suggestions are in two tabs. */
+/* Signed in, the home page's suggestions are in two tabs. The search page's results use the same tabs, whose counts
+   can make them wider than a phone, so they scroll sideways. */
 .home-tabs {
   display: flex;
   margin-top: 28px;
-  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--rule);
 }
 
 .home-tabs a {
-  margin-bottom: -1px;
+  flex: none;
   padding: 0.6em 14px;
   border-bottom: 2px solid transparent;
   font-family: var(--font-mono);
@@ -836,6 +868,10 @@ a.primary-button:hover {
 
 .search-header {
   margin-bottom: 28px;
+}
+
+.search-results {
+  margin-top: 28px;
 }
 
 .search-title {
@@ -2670,6 +2706,77 @@ a.primary-button:hover {
   top: -0.08em;
 }
 
+/* "N following · N followers", and the follow button for someone else's profile. */
+.profile-follows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 14px 0 28px;
+}
+
+.follow-counts {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.follow-counts a {
+  color: inherit;
+}
+
+.follow-counts a:hover {
+  color: var(--accent);
+}
+
+.follow-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* A private profile's username and request to follow, for readers who can't see it. */
+.profile-main > .follow-action {
+  margin-top: 16px;
+}
+
+/* Followers, following, and follow requests. */
+.follow-page {
+  max-width: 640px;
+}
+
+.reader-list {
+  list-style: none;
+  margin: 20px 0;
+  padding: 0;
+}
+
+.reader-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.reader-row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  overflow-wrap: anywhere;
+}
+
+.reader-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .profile-shelves {
   display: grid;
   grid-template-columns: minmax(0, 640px);
@@ -2787,6 +2894,20 @@ a.primary-button:hover {
 .review-all {
   display: inline-block;
   margin-top: 22px;
+}
+
+/* What followed readers have been reading (home page). */
+.feed {
+  max-width: 640px;
+  margin-top: 32px;
+}
+
+.feed-reader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--ink-soft);
 }
 
 

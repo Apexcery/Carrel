@@ -1,68 +1,118 @@
 import { useEffect, type CSSProperties } from 'react'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useQuery,
+  type InfiniteData,
+  type UseInfiniteQueryResult,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { apiGet } from '../api'
 import { useSession } from '../auth'
 import { usePageTitle } from '../pageTitle'
 import { addRecentSearch } from '../recentSearches'
 import { AuthorPhoto } from '../components/AuthorPhoto'
+import { Avatar } from '../components/Avatar'
 import { Cover } from '../components/Cover'
 import { ErrorNotice } from '../components/ErrorNotice'
 import { HardcoverRating } from '../components/HardcoverRating'
 import { displaySubtitle, listNames, seriesPosition } from '../format'
-import type { AuthorSearchResult, BookSearchResponse, BookSearchResult } from '../types'
+import { profilePath } from '../shelves'
+import type { AuthorSearchResult, BookSearchResponse, BookSearchResult, ReaderSummary } from '../types'
 
 const PAGE_SIZE = 20
 const MAX_PAGE = 50
 
+const TABS = [
+  { id: 'books', label: 'Books' },
+  { id: 'authors', label: 'Authors' },
+  { id: 'readers', label: 'Readers' },
+] as const
+type Tab = (typeof TABS)[number]['id']
+
+/**
+ * Books, authors, and readers matching a search, each in a tab with how many were found. All three load at once, so
+ * the counts show what's in the other tabs. Opens on Books, or on Readers for a search starting with "@".
+ */
 export function SearchPage() {
   const [params] = useSearchParams()
   const q = (params.get('q') ?? '').trim()
+  // What to look for: the "@" only says to start on Readers.
+  const words = q.replace(/^@+/, '').trim()
+  const tab: Tab = TABS.find(({ id }) => id === params.get('tab'))?.id ?? (q.startsWith('@') ? 'readers' : 'books')
   const userId = useSession()?.user.id
   usePageTitle('Search')
 
   // Every search shown here goes into this browser's recent searches, however it was reached.
   useEffect(() => {
-    if (q && userId) {
+    if (words && userId) {
       addRecentSearch(userId, q)
     }
-  }, [q, userId])
+  }, [q, words, userId])
 
-  const search = useInfiniteQuery({
-    queryKey: ['search', q],
+  const books = useInfiniteQuery({
+    queryKey: ['search', words],
     queryFn: ({ pageParam }) =>
-      apiGet<BookSearchResponse>(`/books/search?q=${encodeURIComponent(q)}&page=${pageParam}`),
+      apiGet<BookSearchResponse>(`/books/search?q=${encodeURIComponent(words)}&page=${pageParam}`),
     initialPageParam: 1,
     getNextPageParam: (last, pages, lastPage) =>
       last.results.length === PAGE_SIZE && pages.length * PAGE_SIZE < last.found && lastPage < MAX_PAGE
         ? lastPage + 1
         : undefined,
-    enabled: q.length > 0,
+    enabled: words.length > 0,
+  })
+  const authors = useQuery({
+    queryKey: ['author-search', words],
+    queryFn: () => apiGet<AuthorSearchResult[]>(`/authors/search?q=${encodeURIComponent(words)}`),
+    enabled: words.length > 0,
+  })
+  const readers = useQuery({
+    queryKey: ['reader-search', words],
+    queryFn: () => apiGet<ReaderSummary[]>(`/readers?q=${encodeURIComponent(words)}`),
+    enabled: words.length > 0,
   })
 
-  if (!q) {
+  if (!words) {
     return <p className="muted">Type something to search for.</p>
   }
 
-  const results = search.data?.pages.flatMap((p) => p.results) ?? []
-  const found = search.data?.pages[0]?.found ?? 0
+  const counts: Record<Tab, number | undefined> = {
+    books: books.data?.pages[0]?.found,
+    authors: authors.data?.length,
+    readers: readers.data?.length,
+  }
 
   return (
     <section className="search">
       <header className="search-header">
         <p className="kicker">Search</p>
         <h1 className="search-title">“{q}”</h1>
-        {search.isSuccess && (
-          <p className="muted mono">
-            {found === 0 ? 'No books found' : `${found.toLocaleString()} ${found === 1 ? 'book' : 'books'}`}
-          </p>
-        )}
       </header>
 
-      <AuthorResults q={q} />
+      <nav className="home-tabs" aria-label="Search results">
+        {TABS.map(({ id, label }) => (
+          <Link key={id} to={`?q=${encodeURIComponent(q)}&tab=${id}`} aria-current={tab === id ? 'page' : undefined}>
+            {label} {counts[id]?.toLocaleString()}
+          </Link>
+        ))}
+      </nav>
 
+      <div className="search-results">
+        {tab === 'books' && <BookResults search={books} />}
+        {tab === 'authors' && <AuthorResults authors={authors} />}
+        {tab === 'readers' && <ReaderResults readers={readers} />}
+      </div>
+    </section>
+  )
+}
+
+function BookResults({ search }: { search: UseInfiniteQueryResult<InfiniteData<BookSearchResponse>> }) {
+  const results = search.data?.pages.flatMap((p) => p.results) ?? []
+  return (
+    <>
       {search.isPending && <ResultSkeleton />}
       {search.isError && <ErrorNotice error={search.error} onRetry={() => search.refetch()} />}
+      {search.isSuccess && results.length === 0 && <p className="muted">No books found.</p>}
 
       <ol className="results">
         {results.map((result, index) => (
@@ -83,23 +133,24 @@ export function SearchPage() {
         </button>
       )}
       {search.isFetchNextPageError && <ErrorNotice error={search.error} />}
-    </section>
+    </>
   )
 }
 
-/** Authors whose names match the search, above the books. Hidden when there are none or they fail to load. */
-function AuthorResults({ q }: { q: string }) {
-  const authors = useQuery({
-    queryKey: ['author-search', q],
-    queryFn: () => apiGet<AuthorSearchResult[]>(`/authors/search?q=${encodeURIComponent(q)}`),
-  })
-  if (!authors.data?.length) {
-    return null
+/** Authors whose names match the search. */
+function AuthorResults({ authors }: { authors: UseQueryResult<AuthorSearchResult[]> }) {
+  if (authors.isPending) {
+    return <ResultSkeleton />
+  }
+  if (authors.isError) {
+    return <ErrorNotice error={authors.error} onRetry={() => authors.refetch()} />
+  }
+  if (authors.data.length === 0) {
+    return <p className="muted">No authors found.</p>
   }
 
   return (
     <section className="author-results">
-      <h2 className="section-title">Authors</h2>
       <ul>
         {authors.data.map((author) => (
           <li key={author.hardcoverId}>
@@ -109,6 +160,34 @@ function AuthorResults({ q }: { q: string }) {
                 <span className="author-result-name">{author.name}</span>
                 {author.knownFor.length > 0 && <span className="author-result-known">{listNames(author.knownFor)}</span>}
               </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Readers with public profiles whose usernames match, laid out as the authors are. */
+function ReaderResults({ readers }: { readers: UseQueryResult<ReaderSummary[]> }) {
+  if (readers.isPending) {
+    return <ResultSkeleton />
+  }
+  if (readers.isError) {
+    return <ErrorNotice error={readers.error} onRetry={() => readers.refetch()} />
+  }
+  if (readers.data.length === 0) {
+    return <p className="muted">No readers found. Only public profiles show here.</p>
+  }
+
+  return (
+    <section className="author-results">
+      <ul>
+        {readers.data.map((reader) => (
+          <li key={reader.username}>
+            <Link to={profilePath(reader.username)} className="author-result">
+              <Avatar url={reader.avatarUrl} size="small" />
+              <span className="author-result-name">@{reader.username}</span>
             </Link>
           </li>
         ))}

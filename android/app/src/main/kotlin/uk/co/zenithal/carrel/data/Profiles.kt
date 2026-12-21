@@ -21,8 +21,9 @@ data class Profile(
 data class ReadingGoal(val year: Int, val books: Int)
 
 /**
- * Any reader's public profile, with their whole library and public custom shelves (GET /readers/{username}); a private
- * one is not found.
+ * Any reader's profile, with their whole library and public custom shelves (GET /readers/{username}), when it's public
+ * or the reader is an approved follower. Restricted is a private one shown to someone else: only the username and
+ * follow state, so they can ask to follow. Signed out, a private one is not found.
  */
 @Serializable
 data class Reader(
@@ -31,8 +32,13 @@ data class Reader(
     val avatarUrl: String?,
     val goals: List<ReadingGoal>,
     val library: List<LibraryItem>,
-    // A default, so a copy saved before shelves came still reads.
+    // Defaults, so a copy saved before shelves, or follows, came still reads.
     val shelves: List<CustomShelf> = emptyList(),
+    val followingCount: Int = 0,
+    val followersCount: Int = 0,
+    /** Null signed out, and on the reader's own profile. */
+    val follow: FollowState? = null,
+    val restricted: Boolean = false,
 )
 
 @Serializable

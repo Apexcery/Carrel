@@ -7,7 +7,7 @@ import type { LibraryItem, Review } from '../types'
 import { Cover } from './Cover'
 import { StarDisplay } from './StarRating'
 
-/** Longer reviews are cut here on the profile, with "Read more" for the rest. */
+/** Longer reviews are cut here on the profile and in the feed, with "Read more" for the rest. */
 const SHORT_REVIEW = 600
 
 /** "Reviewed 3 December 2026 · Edited 4 December 2026". */
@@ -53,14 +53,14 @@ export function ReviewText({ review, hideSpoilers, short = false }: { review: Re
 }
 
 /** Emails Carrel about another reader's review, naming the reader and the book (whose page address has its id). */
-export function ReportReview({ username, item }: { username: string; item: LibraryItem }) {
+export function ReportReview({ username, book }: { username: string; book: LibraryItem['book'] }) {
   if (!CONTACT_EMAIL) {
     return null
   }
   const origin = window.location.origin
   const subject = `Report a review by @${username}`
   const body =
-    `@${username}’s review of ${item.book.title} (${origin}/books/${item.book.id}), on ${origin}${reviewsPath(username)}\n\n` +
+    `@${username}’s review of ${book.title} (${origin}/books/${book.id}), on ${origin}${reviewsPath(username)}\n\n` +
     'What’s wrong with it:\n'
   return (
     <a
@@ -105,7 +105,7 @@ export function ReviewCard({
           {isOwn && review.containsSpoilers && <span className="mono shelf-private">Contains spoilers</span>}
         </p>
         <ReviewText review={review} hideSpoilers={!isOwn} short={short} />
-        {!isOwn && <ReportReview username={username} item={item} />}
+        {!isOwn && <ReportReview username={username} book={book} />}
       </div>
     </article>
   )

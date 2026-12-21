@@ -11,7 +11,7 @@ private const val DISLIKED_BELOW = 3.0
 /** Authors tried in turn for "More by", while the reader has everything by the ones before. */
 private const val FAVOURITE_AUTHORS = 3
 
-enum class HomeTab(val label: String) { ForYou("For you"), Discover("Discover") }
+enum class HomeTab(val label: String) { ForYou("For you"), Following("Following"), Discover("Discover") }
 
 /**
  * The Home tab to show. Signed out there's only Discover. A reader with nothing on their shelves has nothing to base

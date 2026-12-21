@@ -61,6 +61,13 @@ export function PrivacyPage() {
           <strong>Whether your profile is public</strong>, which you choose.
         </li>
         <li>
+          <strong>Who you follow and who follows you</strong>, including follow requests waiting for an answer.
+        </li>
+        <li>
+          <strong>Your reading activity:</strong> when you start, finish, stop reading, or review a book in Carrel. It’s
+          shown to your followers on their home page. Books and reviews you import aren’t recorded.
+        </li>
+        <li>
           <strong>Your imports:</strong> when you import a Goodreads or StoryGraph export, each book’s title, authors,
           ISBN, status, rating, review, and reading dates from the file, so Carrel can match it to a book and show you
           any it couldn’t. Private notes and anything else in the file aren’t kept.
@@ -80,16 +87,22 @@ export function PrivacyPage() {
       <p>
         Your profile, at your username after <span className="mono">carrel.zenithal.co.uk/@</span>, shows your username,
         your picture, and your library: your shelves (including the ones you make), ratings, public reviews, reading
-        progress, reading dates, and reading goals.
-        Profiles are public unless you make yours private, so anyone can see it, including people who aren’t signed in.
+        progress, reading dates, and reading goals. It also shows how many readers you follow and how many follow you,
+        and lists them.
+        Profiles are public unless you make yours private, so anyone can see it, including people who aren’t signed in,
+        and find it by searching for your username.
         You can make it private when you choose your username, or at any time in Settings, under Account; then only you
-        can see it. Your picture also shows beside your username at the top of each page you visit while signed in. Your
+        and the readers you let follow you can see it. Readers who are signed in can still see your username and ask to
+        follow you, and you approve or decline each request. Making your profile private keeps the followers you already
+        have, and you can remove a follower at any time. Lists of followers only show readers whose profile the viewer
+        can see. Your picture also shows beside your username at the top of each page you visit while signed in. Your
         email address is never shown.
       </p>
 
       <h2>Your reviews</h2>
       <p>
-        A review you write is shown with the book on your profile, to anyone who can see your profile. A review you keep
+        A review you write is shown with the book on your profile, to anyone who can see your profile, and to your
+        followers on their home page. A review you keep
         private is only ever shown to you, even when your profile is public. Reviews you import from Goodreads or
         StoryGraph arrive public, as they were there; you can make any of them private. Other readers’ reviews never
         appear on book pages.
@@ -131,7 +144,8 @@ export function PrivacyPage() {
       <h2>Why Carrel uses your information</h2>
       <ul>
         <li>
-          <strong>To provide the service you signed up for:</strong> your account, your library, and your profile. The
+          <strong>To provide the service you signed up for:</strong> your account, your library, your profile, and
+          following other readers. The
           legal basis is
           performing our agreement with you.
         </li>
@@ -189,11 +203,12 @@ export function PrivacyPage() {
 
       <h2>How long it’s kept</h2>
       <p>
-        Your account, picture, library, reviews, own shelves, reading goals, and imports are kept until you delete your
-        account. Deleting it (in Settings, under Account) removes your account, username, picture, library, reviews, own
-        shelves, reading goals, and imports straight away. Removing a book from your library deletes your review of it
-        too. You can also remove just your picture there at any time, or delete just your
-        library, reviews, own shelves, and imports (under Delete book data) and keep your account. Sign-in records end with each session, and logs are deleted
+        Your account, picture, library, reviews, own shelves, reading goals, follows, reading activity, and imports are
+        kept until you delete your account. Deleting it (in Settings, under Account) removes your account, username,
+        picture, library, reviews, own shelves, reading goals, follows, reading activity, and imports straight away.
+        Removing a book from your library deletes your review of it and its reading activity too. You can also remove
+        just your picture there at any time, or delete just your library, reviews, own shelves, reading activity, and
+        imports (under Delete book data) and keep your account. Sign-in records end with each session, and logs are deleted
         automatically, after 30 days by default.
       </p>
       {/* "Straight away" holds while the Supabase plan keeps no backups; revisit this if backups are turned on. */}
