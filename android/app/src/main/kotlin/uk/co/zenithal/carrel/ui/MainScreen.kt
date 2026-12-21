@@ -572,6 +572,7 @@ private fun YouPage(
     Gap(48)
     SectionTitle("About Carrel")
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LinkButton("Terms", { openLegal("/terms") })
         LinkButton("Privacy", { openLegal("/privacy") })
         LinkButton("Copyright", { openLegal("/copyright") })
     }

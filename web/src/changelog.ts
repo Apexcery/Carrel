@@ -14,6 +14,7 @@ export const CHANGELOG: Release[] = [
       'Follow other readers, and see what they’re reading in the Following tab on your home page. If your profile is private, you choose who can follow you.',
       'Search finds readers by username, with books, authors, and readers each in their own tab.',
       'Year in Review looks back at the books you finished this year. It’s open from 25 December to 7 January, from your home page and profile.',
+      'A Terms page, covering what isn’t allowed, and how to report something or complain.',
     ],
   },
   {

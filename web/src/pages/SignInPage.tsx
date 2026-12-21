@@ -126,7 +126,8 @@ export function SignInPage() {
 
         {mode === 'sign-up' && (
           <p className="sign-in-note">
-            You must be 13 or over to create an account. See how Carrel handles your information in the{' '}
+            You must be 13 or over to create an account. By creating one, you agree to the{' '}
+            <Link to="/terms">terms</Link>. See how Carrel handles your information in the{' '}
             <Link to="/privacy">privacy notice</Link>.
           </p>
         )}
@@ -147,6 +148,7 @@ export function SignInPage() {
         </p>
       </div>
       <nav className="colophon-links" aria-label="About Carrel">
+        <Link to="/terms">Terms</Link>
         <Link to="/privacy">Privacy</Link>
         <Link to="/copyright">Copyright</Link>
       </nav>
