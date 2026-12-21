@@ -4,6 +4,7 @@ import { apiSend } from '../api'
 import { PROFILE_KEY } from '../profile'
 import { readsFinishedIn } from '../shelves'
 import type { LibraryItem, Profile, ReadingGoal } from '../types'
+import { goalPace } from '../yearReview'
 
 const THIS_YEAR = new Date().getFullYear()
 /** The most a goal can be; the API allows the same. */
@@ -53,7 +54,7 @@ export function ReadingGoalPanel({
             <span style={{ width: `${Math.min(100, (finished / goal.books) * 100)}%` }} />
           </div>
           <p className="goal-pace">
-            <span className="mono">{pace(finished, goal.books)}</span>
+            <span className="mono">{goalPace(finished, goal.books)}</span>
             {isOwn && (
               <button type="button" className="link-button" onClick={() => setEditing(true)}>
                 Change
@@ -68,18 +69,6 @@ export function ReadingGoalPanel({
       )}
     </section>
   )
-}
-
-/** Against where the reader would be by now, to the nearest book, reading at an even rate to reach the goal. */
-function pace(finished: number, books: number): string {
-  if (finished >= books) {
-    return 'Goal reached'
-  }
-  const start = new Date(THIS_YEAR, 0, 1).getTime()
-  const end = new Date(THIS_YEAR + 1, 0, 1).getTime()
-  const difference = finished - Math.round((books * (Date.now() - start)) / (end - start))
-  const count = `${Math.abs(difference)} ${Math.abs(difference) === 1 ? 'book' : 'books'}`
-  return difference > 0 ? `${count} ahead of schedule` : difference < 0 ? `${count} behind schedule` : 'On track'
 }
 
 /** Sets this year's goal, or removes it; saved goals replace the profile's, so the panel shows them straight away. */

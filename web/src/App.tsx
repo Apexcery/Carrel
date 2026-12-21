@@ -26,6 +26,7 @@ import { SetPasswordPage } from './pages/SetPasswordPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { CustomShelfPage, OwnShelfRedirect, ShelfPage } from './pages/ShelfPage'
 import { SignInPage } from './pages/SignInPage'
+import { YearReviewPage } from './pages/YearReviewPage'
 import { useProfile } from './profile'
 import { signInPath } from './signIn'
 
@@ -93,6 +94,7 @@ function App() {
         </Route>
         {/* Profiles are at /@username; a route can't match part of a segment, so the pages check for the @. */}
         <Route path=":handle" element={<ProfilePage />} />
+        <Route path=":handle/year" element={<YearReviewPage />} />
         <Route path=":handle/shelves/:slug" element={<ShelfPage />} />
         <Route path=":handle/shelves/custom/:id" element={<CustomShelfPage />} />
         <Route path="*" element={<NotFoundPage />} />

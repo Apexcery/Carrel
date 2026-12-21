@@ -28,6 +28,7 @@ import uk.co.zenithal.carrel.data.PhoneBooks
 import uk.co.zenithal.carrel.data.PhoneBooksDatabase
 import uk.co.zenithal.carrel.data.RecentSearches
 import uk.co.zenithal.carrel.data.Store
+import uk.co.zenithal.carrel.data.YearReviewDismissals
 import uk.co.zenithal.carrel.reader.OpenBook
 import uk.co.zenithal.carrel.ui.theme.Appearance
 
@@ -66,6 +67,7 @@ class AppContainer(context: Context, val scope: CoroutineScope) {
     var openBook: OpenBook? = null
     val recentSearches = RecentSearches(context.getSharedPreferences("recent-searches", Context.MODE_PRIVATE))
     val appearance = Appearance(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
+    val yearReview = YearReviewDismissals(context.getSharedPreferences("year-review", Context.MODE_PRIVATE))
     val session: SessionWatcher = SessionWatcher(supabase, store, outbox, context.getSharedPreferences("saved-data", Context.MODE_PRIVATE), scope)
     val shortcuts = LauncherShortcuts(context, store, scope)
     val updates = AppUpdates(context, scope)

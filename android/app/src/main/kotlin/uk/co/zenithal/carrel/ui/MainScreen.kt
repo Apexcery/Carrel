@@ -67,6 +67,7 @@ import uk.co.zenithal.carrel.ui.you.ProfileSection
 import uk.co.zenithal.carrel.ui.you.ReaderCustomShelfScreen
 import uk.co.zenithal.carrel.ui.you.ReaderScreen
 import uk.co.zenithal.carrel.ui.you.ReaderShelfScreen
+import uk.co.zenithal.carrel.ui.you.YearReviewScreen
 import uk.co.zenithal.carrel.ui.library.CustomShelfScreen
 import uk.co.zenithal.carrel.ui.library.LibraryScreen
 import uk.co.zenithal.carrel.ui.reading.AddBookScreen
@@ -123,6 +124,8 @@ import kotlin.reflect.KClass
 @Serializable data class ReaderRoute(val username: String)
 @Serializable data class ReaderShelfRoute(val username: String, val slug: String)
 @Serializable data class ReaderCustomShelfRoute(val username: String, val id: Long)
+/** Anyone's Year in Review, the signed-in reader's own included. */
+@Serializable data class YearReviewRoute(val username: String)
 /** A shared or scanned book's ISBN, looked up, then the book opens; or a search for `fallback` (if any) when no book has it. */
 @Serializable data class FindBookRoute(val isbn: String, val fallback: String)
 /** Reading in Carrel (the Home button): first carrying on with the last book, with `resume`. */
@@ -187,6 +190,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
             is Destination.Reader -> if (own(destination.username)) openTab(nav, YouRoute) else nav.navigate(ReaderRoute(destination.username))
             is Destination.ReaderShelf ->
                 if (own(destination.username)) nav.navigate(ShelfRoute(destination.status.slug)) else nav.navigate(ReaderShelfRoute(destination.username, destination.status.slug))
+            is Destination.YearReview -> nav.navigate(YearReviewRoute(destination.username))
             is Destination.ReaderCustomShelf ->
                 if (own(destination.username)) nav.navigate(CustomShelfRoute(destination.id)) else nav.navigate(ReaderCustomShelfRoute(destination.username, destination.id))
             is Destination.OwnShelf -> if (profile != null) nav.navigate(ShelfRoute(destination.status.slug)) else openTab(nav, LibraryRoute)
@@ -215,7 +219,12 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
     ) { padding ->
         NavHost(nav, startDestination = HomeRoute, modifier = Modifier.padding(padding)) {
             composable<HomeRoute> {
-                HomeScreen(signedIn = profile != null, openBook) { nav.navigate(ReadingRoute(resume = true)) }
+                HomeScreen(
+                    signedIn = profile != null,
+                    openBook,
+                    { nav.navigate(ReadingRoute(resume = true)) },
+                    profile?.username?.let { username -> { nav.navigate(YearReviewRoute(username)) } },
+                )
             }
             composable<SearchRoute> {
                 SearchScreen(
@@ -287,6 +296,9 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                 val route = backStackEntry.toRoute<ReaderCustomShelfRoute>()
                 ReaderCustomShelfScreen(route.username, route.id, openBook)
             }
+            composable<YearReviewRoute> { backStackEntry ->
+                YearReviewScreen(backStackEntry.toRoute<YearReviewRoute>().username, profile, openBook)
+            }
             composable<FindBookRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<FindBookRoute>()
                 FindBookScreen(
@@ -346,7 +358,9 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                 LinkBookScreen(route.phoneBookId, route.readAfter, { nav.popBackStack() }) { nav.popBackStack() }
             }
             composable<YouRoute> {
-                TabPage { YouPage(session, profile, signIn, openLegal) { nav.navigate(SettingsRoute) } }
+                TabPage {
+                    YouPage(session, profile, signIn, openLegal, { username -> nav.navigate(YearReviewRoute(username)) }) { nav.navigate(SettingsRoute) }
+                }
             }
             composable<SettingsRoute> {
                 SettingsScreen((session as? Session.SignedIn)?.email.takeIf { profile != null }) { section ->
@@ -459,10 +473,17 @@ private fun TabPage(content: @Composable ColumnScope.() -> Unit) {
 
 /** The reader's profile, the way into Settings, and the privacy and copyright pages. */
 @Composable
-private fun YouPage(session: Session, profile: Profile?, signIn: (SignInMode) -> Unit, openLegal: (String) -> Unit, openSettings: () -> Unit) {
+private fun YouPage(
+    session: Session,
+    profile: Profile?,
+    signIn: (SignInMode) -> Unit,
+    openLegal: (String) -> Unit,
+    openYearReview: (username: String) -> Unit,
+    openSettings: () -> Unit,
+) {
     val colors = Carrel.colors
     if (profile != null && session is Session.SignedIn) {
-        ProfileSection(profile, openSettings)
+        ProfileSection(profile, { profile.username?.let(openYearReview) }, openSettings)
     } else {
         // Appearance is in Settings, and needs no account.
         Box(Modifier.fillMaxWidth()) {

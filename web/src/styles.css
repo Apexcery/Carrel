@@ -2246,6 +2246,76 @@ a.primary-button:hover {
   color: var(--ink-faint);
 }
 
+/* Year in Review (YearReviewPage), and the banner pointing to it on the home page and the reader's profile. */
+.year-review-banner {
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+
+.home-lede + .year-review-banner {
+  margin: 28px 0 0;
+}
+
+.year-review {
+  max-width: 48em;
+}
+
+.year-review-section + .year-review-section {
+  margin-top: 44px;
+}
+
+.year-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr));
+  gap: 24px 32px;
+  margin: 0;
+}
+
+.year-highlight dt {
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  color: var(--ink-soft);
+}
+
+.year-highlight dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.year-highlight-book {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  color: inherit;
+  text-decoration: none;
+}
+
+.year-highlight-book > span {
+  display: grid;
+  gap: 4px;
+}
+
+.year-highlight-book:hover .year-highlight-title {
+  color: var(--accent);
+}
+
+.year-highlight-title {
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  line-height: 1.3;
+}
+
+.year-compare {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-soft);
+}
+
 .shelf + .shelf {
   margin-top: 36px;
 }

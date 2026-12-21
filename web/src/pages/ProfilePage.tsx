@@ -1,15 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { ErrorNotice } from '../components/ErrorNotice'
 import { ImageViewer } from '../components/ImageViewer'
 import { CustomShelfTitle, ReadingStrip, ShelfStrip, ShelfTitle } from '../components/LibraryShelves'
 import { ReadingGoalPanel } from '../components/ReadingGoal'
 import { YearInBooks } from '../components/YearInBooks'
+import { YearReviewBanner } from '../components/YearReviewBanner'
 import { usePageTitle } from '../pageTitle'
 import { useReader } from '../readers'
 import { customShelfItems, shelfItems } from '../shelves'
 import type { ReadingStatus } from '../types'
+import { reviewYear } from '../yearReview'
 import { NOT_FOUND_TITLE, NotFoundPage } from './NotFoundPage'
 
 /** Every shelf, Paused included, in this order; Reading shows its books' progress, on cards. */
@@ -28,6 +30,9 @@ export function ProfilePage() {
   // The route matches any single segment, so this page also answers addresses that aren't profiles.
   const username = handle.startsWith('@') ? handle.slice(1) : ''
   const { reader, isOwn, notFound, error, refetch } = useReader(username)
+  // The note stays with this history entry, so only while it's still closed.
+  const yearReviewClosed =
+    (useLocation().state as { yearReviewClosed?: boolean } | null)?.yearReviewClosed && reviewYear() === null
   // Set here for a missing profile too, since this runs after NotFoundPage's own.
   usePageTitle(!username || notFound ? NOT_FOUND_TITLE : `@${reader?.username ?? username}`)
 
@@ -45,6 +50,9 @@ export function ProfilePage() {
   return (
     <div className="profile-layout">
       <section className="profile-main">
+        {/* Sent here from Year in Review while it's closed. */}
+        {yearReviewClosed && <p className="notice year-review-banner">Year in Review comes back on 25 December.</p>}
+        {isOwn && <YearReviewBanner username={reader.username} />}
         <header className="library-header profile-header">
           <ProfilePicture url={reader.avatarUrl} username={reader.username} />
           <div className="profile-title">

@@ -86,14 +86,16 @@ import kotlin.math.roundToInt
 
 /**
  * The signed-in reader's profile, as the website's, less the shelves (those are in the Library tab): their picture,
- * username, and book count, sharing it while it's public, this year's reading goal, and their year so far.
+ * username, and book count, sharing it while it's public, this year's reading goal, and their year so far. While Year
+ * in Review is open, a banner above points to it.
  */
 @Composable
-fun ProfileSection(profile: Profile, openSettings: () -> Unit) {
+fun ProfileSection(profile: Profile, openYearReview: () -> Unit, openSettings: () -> Unit) {
     val library = rememberLoaded(LIBRARY_PATH, LibrarySerializer)
     val items = library.loaded.data
     val year = LocalDateTime.now().year
 
+    YearReviewBanner(openYearReview, Modifier.padding(bottom = 28.dp))
     Header(profile, items?.size, openSettings)
     when {
         items != null -> {
@@ -272,31 +274,40 @@ private fun GoalForm(year: Int, current: Int?, onDone: () -> Unit) {
     }
 }
 
-/**
- * A reader's year so far: books finished (rereads count again), pages read, average rating, and books finished each
- * month. Tapping a month lists its books, as hovering does on the website. `owner` is another reader's username.
- */
+/** A reader's year so far (see YearFigures). `owner` is another reader's username. */
 @Composable
 internal fun YearInBooks(items: List<LibraryItem>, year: Int, owner: String? = null) {
+    val finished = remember(items, year) { readsFinishedIn(items, year).size }
+    Column(Modifier.padding(top = 48.dp)) {
+        SectionTitle(if (owner == null) "Your $year" else "@$owner’s $year")
+        if (finished == 0) {
+            Text(
+                if (owner == null) "Nothing finished yet this year. Books you mark as read will add up here." else "Nothing finished yet this year.",
+                style = Carrel.type.body,
+                color = Carrel.colors.inkSoft,
+                modifier = Modifier.padding(top = 14.dp),
+            )
+        } else {
+            YearFigures(items, year)
+        }
+    }
+}
+
+/**
+ * A year's books finished (rereads count again), pages read, average rating, and books finished each month. Tapping a
+ * month lists its books, as hovering does on the website. Shown on the profile and in Year in Review.
+ */
+@Composable
+internal fun YearFigures(items: List<LibraryItem>, year: Int) {
     val colors = Carrel.colors
     val stats = remember(items, year) { yearInBooks(items, year) }
     var month by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    Column(Modifier.padding(top = 48.dp)) {
-        SectionTitle(if (owner == null) "Your $year" else "@$owner’s $year")
-        if (stats.finished == 0) {
-            Text(
-                if (owner == null) "Nothing finished yet this year. Books you mark as read will add up here." else "Nothing finished yet this year.",
-                style = Carrel.type.body,
-                color = colors.inkSoft,
-                modifier = Modifier.padding(top = 14.dp),
-            )
-            return
-        }
+    Column {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Stat("Books finished", formatCount(stats.finished), Modifier.weight(1f))
             Stat("Pages read", formatCount(stats.pages), Modifier.weight(1f))
-            // Left out until at least one of this year's books has a rating.
+            // Left out until at least one of the year's books has a rating.
             stats.averageRating?.let { Stat("Average rating", "%.1f".format(it), Modifier.weight(1f)) }
         }
         val most = maxOf(stats.months.maxOf { it.size }, 1)

@@ -146,7 +146,7 @@ fun ReaderShelfScreen(username: String, status: ReadingStatus, openBook: (path: 
 
 /** A profile that doesn't exist or is private, which the API doesn't tell apart, worded as the website's. */
 @Composable
-private fun NotFound() {
+internal fun NotFound() {
     Kicker("Not on the shelf")
     Text("This page doesn’t exist.", style = Carrel.type.displayMedium, color = Carrel.colors.ink, modifier = Modifier.padding(top = 8.dp))
 }
