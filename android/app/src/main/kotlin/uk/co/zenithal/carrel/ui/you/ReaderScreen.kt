@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import uk.co.zenithal.carrel.data.FollowListKind
 import uk.co.zenithal.carrel.data.Loaded
 import uk.co.zenithal.carrel.data.Reader
 import uk.co.zenithal.carrel.data.ReadingStatus
@@ -37,7 +38,8 @@ private val SHELVES = listOf(ReadingStatus.Reading, ReadingStatus.Paused, Readin
 
 /**
  * Another reader's profile (the website's /@username), opened from a link: read-only, as anyone sees it there, with
- * their public custom shelves after the rest, then their public reviews.
+ * their public custom shelves after the rest, then their public reviews, their follow counts, and a way to follow them.
+ * A private one the reader can't see shows only its username, to ask to follow.
  */
 @Composable
 fun ReaderScreen(
@@ -46,6 +48,7 @@ fun ReaderScreen(
     openShelf: (ReadingStatus) -> Unit,
     openReviews: () -> Unit,
     openCustomShelf: (Long) -> Unit,
+    openFollowList: (FollowListKind) -> Unit,
 ) {
     val reader = rememberLoaded("/readers/$username", Reader.serializer())
     val data = reader.loaded.data
@@ -54,6 +57,7 @@ fun ReaderScreen(
         when {
             // First, since a saved copy stays after the profile goes private, as the website checks it first.
             reader.loaded.error?.status == 404 -> NotFound()
+            data?.restricted == true -> RestrictedProfile(data.username, data.follow)
             data != null -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(data.avatarUrl, "@${data.username}’s profile picture")
@@ -67,6 +71,8 @@ fun ReaderScreen(
                         )
                     }
                 }
+                FollowCounts(data.followingCount, data.followersCount, openFollowList, Modifier.padding(top = 12.dp))
+                FollowButton(data.username, data.follow, data.isPublic, Modifier.padding(top = 8.dp))
                 // Custom shelves can hold books that aren't in the library.
                 if (data.library.isEmpty() && data.shelves.all { it.books.isEmpty() }) {
                     Text("@${data.username} hasn’t shelved any books yet.", style = Carrel.type.body, color = colors.inkSoft, modifier = Modifier.padding(top = 32.dp))
@@ -119,7 +125,7 @@ fun ReaderCustomShelfScreen(username: String, id: Long, openBook: (path: String)
     val loaded = reader.loaded
     val shelf = loaded.data?.shelves?.firstOrNull { it.id == id }
     // A shelf that's gone, or gone private, is only known once the profile has loaded.
-    if (loaded.error?.status == 404 || (loaded.data != null && shelf == null)) {
+    if (loaded.error?.status == 404 || (loaded.data != null && shelf == null) || loaded.data?.restricted == true) {
         Column(Modifier.fillMaxSize().background(Carrel.colors.paper).padding(horizontal = 16.dp, vertical = 24.dp)) { NotFound() }
         return
     }
@@ -137,7 +143,7 @@ fun ReaderCustomShelfScreen(username: String, id: Long, openBook: (path: String)
 @Composable
 fun ReaderShelfScreen(username: String, status: ReadingStatus, openBook: (path: String) -> Unit) {
     val reader = rememberLoaded("/readers/$username", Reader.serializer())
-    if (reader.loaded.error?.status == 404) {
+    if (reader.loaded.error?.status == 404 || reader.loaded.data?.restricted == true) {
         Column(Modifier.fillMaxSize().background(Carrel.colors.paper).padding(horizontal = 16.dp, vertical = 24.dp)) { NotFound() }
         return
     }

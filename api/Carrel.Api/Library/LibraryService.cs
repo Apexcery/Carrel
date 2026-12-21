@@ -74,7 +74,7 @@ public class LibraryService(CarrelDbContext db)
             SyncReads(entry, request.Reads);
         }
         var today = request.Today ?? DateOnly.FromDateTime(now.UtcDateTime);
-        ApplyStatusChange(entry, request.Status, today);
+        var activity = ApplyStatusChange(entry, request.Status, today);
 
         entry.Status = request.Status;
         entry.EditionId = request.EditionId;
@@ -112,6 +112,10 @@ public class LibraryService(CarrelDbContext db)
             // Another request added the book between the check and the save: save over its entry instead.
             db.ChangeTracker.Clear();
             return await SaveAsync(userId, bookId, request, ct);
+        }
+        if (activity is { } kind)
+        {
+            await RecordAsync(userId, entry.Id, kind, changedAt, ct);
         }
         return ToDto(entry, visitor: false);
     }
@@ -246,28 +250,42 @@ public class LibraryService(CarrelDbContext db)
 
     /// <summary>
     /// Keeps read dates in step with status: starting to read opens a read dated today; finishing closes the open
-    /// read today (or records a read finished today if there was none). Other changes leave reads alone.
+    /// read today (or records a read finished today if there was none). Other changes leave reads alone. Returns the
+    /// activity the change makes for followers' feeds: starting a new read (not resuming one), finishing, or not
+    /// finishing.
     /// </summary>
-    private static void ApplyStatusChange(LibraryEntry entry, ReadingStatus newStatus, DateOnly today)
+    private static ActivityKind? ApplyStatusChange(LibraryEntry entry, ReadingStatus newStatus, DateOnly today)
     {
         if (entry.Id != 0 && entry.Status == newStatus)
         {
-            return;
+            return null;
         }
         var openRead = entry.Reads.Where(r => r.IsOpen).OrderByDescending(r => r.Id).FirstOrDefault();
         switch (newStatus)
         {
             case ReadingStatus.Reading when openRead is null:
                 entry.Reads.Add(new Read { StartedOn = today });
-                break;
+                return ActivityKind.Started;
             case ReadingStatus.Read when openRead is not null:
                 openRead.FinishedOn = openRead.StartedOn > today ? openRead.StartedOn : today;
-                break;
+                return ActivityKind.Finished;
             case ReadingStatus.Read:
                 entry.Reads.Add(new Read { FinishedOn = today });
-                break;
+                return ActivityKind.Finished;
+            case ReadingStatus.DidNotFinish:
+                return ActivityKind.DidNotFinish;
+            default:
+                return null;
         }
     }
+
+    /// <summary>Records activity for followers' feeds; doing the same again with a book moves it to the new time.</summary>
+    private Task RecordAsync(Guid userId, long entryId, ActivityKind kind, DateTimeOffset at, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            insert into activities (user_id, library_entry_id, kind, occurred_at)
+            values ({userId}, {entryId}, {SnakeCaseEnumConverter<ActivityKind>.ToDb(kind)}, {at.ToUniversalTime()})
+            on conflict (library_entry_id, kind) do update set occurred_at = excluded.occurred_at
+            """, ct);
 
     private static void SyncReads(LibraryEntry entry, ReadInput[] reads)
     {

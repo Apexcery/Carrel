@@ -18,9 +18,14 @@ public record SaveProfileRequest(string Username, bool? IsPublic = null);
 
 public record SaveGoalRequest(int Books);
 
-/// <summary>A reader's profile page: their username, picture, reading goals, whole library, and public custom shelves.</summary>
+/// <summary>
+/// A reader's profile page: their username, picture, reading goals, whole library, public custom shelves, follow
+/// counts, and where the viewer stands with them (null for signed-out visitors and the reader themself). Restricted is
+/// a private profile shown to a signed-in reader who isn't an approved follower: only the username and follow state,
+/// so they can ask to follow.
+/// </summary>
 public record ReaderDto(string Username, bool IsPublic, string? AvatarUrl, ReadingGoalDto[] Goals, LibraryItemDto[] Library,
-    CustomShelfDto[] Shelves);
+    CustomShelfDto[] Shelves, int FollowingCount, int FollowersCount, FollowState? Follow, bool Restricted);
 
 public record UsernameAvailability(bool Available, string? Reason);
 
@@ -70,6 +75,7 @@ public static partial class ProfileEndpoints
 
             var now = DateTimeOffset.UtcNow;
             var existing = await db.Profiles.FirstOrDefaultAsync(p => p.UserId == userId, ct);
+            var wentPublic = false;
             if (existing is null)
             {
                 existing = new Profile { UserId = userId, Username = username, IsPublic = request.IsPublic ?? true, CreatedAt = now, UpdatedAt = now };
@@ -91,6 +97,7 @@ public static partial class ProfileEndpoints
                         logger.LogError(e, "Couldn't rename the profile picture {Path} when its profile went private", picture);
                     }
                 }
+                wentPublic = !existing.IsPublic && request.IsPublic == true;
                 existing.IsPublic = request.IsPublic ?? existing.IsPublic;
                 existing.UpdatedAt = now;
             }
@@ -103,6 +110,12 @@ public static partial class ProfileEndpoints
             {
                 // Someone else took it between the check and the save.
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["username"] = ["That username is taken."] });
+            }
+            // Going public turns requests to follow into follows. Going private keeps existing followers.
+            if (wentPublic)
+            {
+                await db.Follows.Where(f => f.FolloweeId == userId && !f.Approved)
+                    .ExecuteUpdateAsync(s => s.SetProperty(f => f.Approved, true), ct);
             }
             return Results.Ok(new ProfileDto(username, existing.IsPublic, pictures.PublicUrl(existing.AvatarPath),
                 await GoalsAsync(userId, db, ct)));
@@ -215,22 +228,33 @@ public static partial class ProfileEndpoints
             return Results.Ok(await GoalsAsync(userId, db, ct));
         });
 
-        // Anyone can open a public profile, signed in or not; a private one only its reader. Not found otherwise, as if
-        // there were no such reader.
+        // Anyone can open a public profile, signed in or not; a private one its reader and their approved followers.
+        // Other signed-in readers get only the username, so they can ask to follow; signed-out visitors get not found,
+        // as if there were no such reader.
         app.MapGet("/readers/{username}", async (string username, ClaimsPrincipal user, CarrelDbContext db, LibraryService library,
                 ProfilePictures pictures, CancellationToken ct) =>
             {
-                var lower = username.ToLowerInvariant();
-                var profile = await db.Profiles.AsNoTracking().FirstOrDefaultAsync(p => p.Username.ToLower() == lower, ct);
-                var isOwn = user.FindFirstValue("sub") is { } sub && Guid.Parse(sub) == profile?.UserId;
-                if (profile is null || (!profile.IsPublic && !isOwn))
+                var viewerId = FollowEndpoints.ViewerId(user);
+                var profile = await FollowEndpoints.FindAsync(username, db, ct);
+                if (profile is null)
                 {
                     return Results.NotFound();
                 }
-                // Private reviews are the reader's alone, whoever else can see the profile.
-                var entries = isOwn ? await library.ListAsync(profile.UserId, ct) : await library.ListForVisitorAsync(profile.UserId, ct);
+                var follow = await FollowEndpoints.StateAsync(viewerId, profile.UserId, db, ct);
+                if (!await FollowEndpoints.CanSeeAsync(viewerId, profile, db, ct))
+                {
+                    return viewerId is null
+                        ? Results.NotFound()
+                        : Results.Ok(new ReaderDto(profile.Username, false, null, [], [], [], 0, 0, follow, true));
+                }
+                var (following, followers) = await FollowEndpoints.CountsAsync(profile.UserId, db, ct);
+                // Private reviews are the reader's alone, whoever else can see the profile, approved followers included.
+                var entries = profile.UserId == viewerId
+                    ? await library.ListAsync(profile.UserId, ct)
+                    : await library.ListForVisitorAsync(profile.UserId, ct);
                 return Results.Ok(new ReaderDto(profile.Username, profile.IsPublic, pictures.PublicUrl(profile.AvatarPath),
-                    await GoalsAsync(profile.UserId, db, ct), entries, await CustomShelfEndpoints.PublicAsync(profile.UserId, db, ct)));
+                    await GoalsAsync(profile.UserId, db, ct), entries,
+                    await CustomShelfEndpoints.PublicAsync(profile.UserId, db, ct), following, followers, follow, false));
             })
             .AllowAnonymous()
             .RequireRateLimiting(ReadersRateLimit);

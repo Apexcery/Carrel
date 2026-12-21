@@ -530,9 +530,38 @@ a.primary-button:hover {
 }
 
 .account-settings svg,
-.account-reading svg {
+.account-reading svg,
+.account-requests svg {
   width: 1.15rem;
   height: 1.15rem;
+}
+
+/* Requests to follow the reader, with how many are waiting. */
+.account-requests {
+  position: relative;
+  display: inline-flex;
+  align-self: center;
+  color: var(--ink-soft);
+}
+
+.account-requests:hover,
+.account-requests[aria-current='page'] {
+  color: var(--accent);
+}
+
+.count-badge {
+  position: absolute;
+  top: -0.5em;
+  right: -0.75em;
+  min-width: 1.5em;
+  padding: 0.1em 0.35em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: 1.2;
+  text-align: center;
 }
 
 /* The reader's picture and username, linking to their profile. */
@@ -2668,6 +2697,77 @@ a.primary-button:hover {
 .profile-at {
   position: relative;
   top: -0.08em;
+}
+
+/* "N following · N followers", and the follow button for someone else's profile. */
+.profile-follows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 14px 0 28px;
+}
+
+.follow-counts {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.follow-counts a {
+  color: inherit;
+}
+
+.follow-counts a:hover {
+  color: var(--accent);
+}
+
+.follow-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* A private profile's username and request to follow, for readers who can't see it. */
+.profile-main > .follow-action {
+  margin-top: 16px;
+}
+
+/* Followers, following, and follow requests. */
+.follow-page {
+  max-width: 640px;
+}
+
+.reader-list {
+  list-style: none;
+  margin: 20px 0;
+  padding: 0;
+}
+
+.reader-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.reader-row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  overflow-wrap: anywhere;
+}
+
+.reader-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
 }
 
 .profile-shelves {

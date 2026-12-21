@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { ErrorNotice } from '../components/ErrorNotice'
+import { FollowButton, FollowCounts } from '../components/FollowButton'
 import { ImageViewer } from '../components/ImageViewer'
 import { CustomShelfTitle, ReadingStrip, ShelfStrip, ShelfTitle } from '../components/LibraryShelves'
 import { ReadingGoalPanel } from '../components/ReadingGoal'
@@ -25,20 +26,35 @@ const READ_SHELF_BOOKS = 24
 const PROFILE_REVIEWS = 3
 
 /**
- * A reader's profile at /@username: every shelf and their year so far. Anyone can see a public profile (and its public
- * custom shelves); a private one only its reader.
+ * A reader's profile at /@username: every shelf and their year so far, and their follows. Anyone can see a public
+ * profile (and its public custom shelves); a private one its reader and their approved followers. Other signed-in
+ * readers see that it's private, and can ask to follow.
  */
 export function ProfilePage() {
   const handle = useParams().handle ?? ''
   // The route matches any single segment, so this page also answers addresses that aren't profiles.
   const username = handle.startsWith('@') ? handle.slice(1) : ''
-  const { reader, isOwn, notFound, error, refetch } = useReader(username)
+  const { reader, isOwn, restricted, notFound, error, refetch } = useReader(username)
   // The note stays with this history entry, so only while it's still closed.
   const yearReviewClosed =
     (useLocation().state as { yearReviewClosed?: boolean } | null)?.yearReviewClosed && reviewYear() === null
   // Set here for a missing profile too, since this runs after NotFoundPage's own.
-  usePageTitle(!username || notFound ? NOT_FOUND_TITLE : `@${reader?.username ?? username}`)
+  usePageTitle(!username || (notFound && !restricted) ? NOT_FOUND_TITLE : `@${reader?.username ?? restricted?.username ?? username}`)
 
+  if (restricted) {
+    return (
+      <section className="profile-main">
+        <header className="library-header profile-header">
+          <Avatar url={null} size="large" />
+          <div className="profile-title">
+            <ProfileName username={restricted.username} />
+          </div>
+        </header>
+        <p className="muted">This profile is private. Its reader approves who can see it.</p>
+        <FollowButton username={restricted.username} follow={restricted.follow} isPublic={false} />
+      </section>
+    )
+  }
   if (!username || notFound) {
     return <NotFoundPage />
   }
@@ -66,6 +82,10 @@ export function ProfilePage() {
             </p>
           </div>
         </header>
+        <div className="profile-follows">
+          <FollowCounts username={reader.username} following={reader.followingCount} followers={reader.followersCount} />
+          {!isOwn && <FollowButton username={reader.username} follow={reader.follow} isPublic={reader.isPublic} />}
+        </div>
 
         {/* Custom shelves can hold books that aren't in the library. */}
         {library.length === 0 && reader.shelves.every((shelf) => shelf.books.length === 0) ? (

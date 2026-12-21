@@ -324,7 +324,7 @@ private fun ProfileRow(profile: Profile) {
     val saving = rememberSaving()
     SettingRow(
         "Profile",
-        if (profile.isPublic) "Public: anyone can see your profile and shelves." else "Private: only you can see your profile and shelves.",
+        if (profile.isPublic) "Public: anyone can see your profile and shelves." else "Private: only you and your followers can see your profile and shelves.",
         editing = false,
         onEdit = {
             saving.run {

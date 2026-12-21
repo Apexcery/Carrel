@@ -21,6 +21,8 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
     public DbSet<ImportItem> ImportItems => Set<ImportItem>();
     public DbSet<CustomShelf> CustomShelves => Set<CustomShelf>();
     public DbSet<CustomShelfEntry> CustomShelfEntries => Set<CustomShelfEntry>();
+    public DbSet<Follow> Follows => Set<Follow>();
+    public DbSet<Activity> Activities => Set<Activity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -211,6 +213,29 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
             item.HasOne(i => i.Import).WithMany(i => i.Items).OnDelete(DeleteBehavior.Cascade);
             // A book can't be deleted while an import points at it, like library entries.
             item.HasOne(i => i.Book).WithMany().OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Follow>(follow =>
+        {
+            follow.HasKey(f => new { f.FollowerId, f.FolloweeId });
+            follow.ToTable(t => t.HasCheckConstraint("ck_follows_not_self", "follower_id <> followee_id"));
+            follow.Property(f => f.CreatedAt).HasDefaultValueSql("now()");
+            // Finds a reader's followers and requests; the key finds who they follow.
+            follow.HasIndex(f => new { f.FolloweeId, f.Approved });
+            // Following needs a profile on both sides, and goes with either (account deletion deletes the profile).
+            follow.HasOne<Profile>().WithMany().HasForeignKey(f => f.FollowerId).OnDelete(DeleteBehavior.Cascade);
+            follow.HasOne<Profile>().WithMany().HasForeignKey(f => f.FolloweeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Activity>(activity =>
+        {
+            activity.ToTable("activities", t => t.HasCheckConstraint("ck_activities_kind", SnakeCaseEnumConverter<ActivityKind>.CheckSql("kind")));
+            activity.Property(a => a.Kind).HasConversion<SnakeCaseEnumConverter<ActivityKind>>();
+            activity.HasIndex(a => new { a.LibraryEntryId, a.Kind }).IsUnique();
+            activity.HasIndex(a => new { a.UserId, a.OccurredAt });
+            // The database deletes it with its library entry, so removing a book and "Delete book data" (bulk deletes
+            // that skip EF) take its activity with them.
+            activity.HasOne(a => a.LibraryEntry).WithMany().OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

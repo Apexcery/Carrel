@@ -320,7 +320,7 @@ function ProfileRow() {
       label="Profile"
       value={
         <>
-          {profile.isPublic ? 'Public: anyone can see ' : 'Private: only you can see '}
+          {profile.isPublic ? 'Public: anyone can see ' : 'Private: only you and your followers can see '}
           <Link to={profilePath(profile.username)} className="series-link">
             your profile
           </Link>{' '}

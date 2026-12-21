@@ -235,6 +235,7 @@ app.MapBookEndpoints();
 app.MapLibraryEndpoints();
 app.MapCustomShelfEndpoints();
 app.MapProfileEndpoints();
+app.MapFollowEndpoints();
 app.MapAccountEndpoints();
 app.MapImportEndpoints(importQueue.UsesCloudTasks);
 

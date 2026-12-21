@@ -114,7 +114,7 @@ fun YearReviewScreen(username: String, profile: Profile?, openBook: (path: Strin
                 Text("Year in Review comes back on 25 December.", style = Carrel.type.body, color = colors.inkSoft, modifier = Modifier.padding(top = 8.dp))
             }
             // First, since a saved copy stays after the profile goes private, as on the profile.
-            error?.status == 404 -> NotFound()
+            error?.status == 404 || (!own && reader.loaded.data?.restricted == true) -> NotFound()
             items != null -> {
                 val goals = if (own) profile.goals else reader.loaded.data?.goals.orEmpty()
                 YearReview(items, goals, year, if (own) null else reader.loaded.data?.username ?: username, openBook)
