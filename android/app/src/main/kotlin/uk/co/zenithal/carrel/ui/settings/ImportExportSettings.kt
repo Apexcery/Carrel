@@ -62,6 +62,7 @@ import uk.co.zenithal.carrel.data.listNames
 import uk.co.zenithal.carrel.data.pickerQuery
 import uk.co.zenithal.carrel.data.seriesPosition
 import uk.co.zenithal.carrel.data.splitSeries
+import uk.co.zenithal.carrel.ui.components.CheckRow
 import uk.co.zenithal.carrel.ui.components.Cover
 import uk.co.zenithal.carrel.ui.components.ErrorNotice
 import uk.co.zenithal.carrel.ui.components.Field
@@ -181,18 +182,21 @@ private enum class ExportOption(val format: String, val label: String, val file:
         "For Goodreads or StoryGraph",
         "carrel-library-goodreads",
         "In Goodreads’ format, which Goodreads and StoryGraph can both import. It keeps your shelves, ratings (rounded " +
-            "down to whole stars), latest finish dates, and how many times you’ve read each book.",
+            "down to whole stars), reviews, latest finish dates, and how many times you’ve read each book.",
     ),
     Carrel(
         "carrel",
         "Full Carrel export",
         "carrel-library",
-        "Everything, including every read’s start and finish dates, half stars, and your progress. Keep it as a backup, " +
-            "or import it back into Carrel.",
+        "Everything, including every read’s start and finish dates, half stars, your progress, and your reviews. Keep " +
+            "it as a backup, or import it back into Carrel.",
     ),
 }
 
-/** Saves the reader's library as a CSV, in Goodreads' format or Carrel's own, wherever they choose. */
+/**
+ * Saves the reader's library as a CSV, in Goodreads' format or Carrel's own, wherever they choose. Goodreads' format has
+ * no private reviews, so those stay out of it unless the reader asks for them.
+ */
 @Composable
 private fun ExportLibrary(libraryHasBooks: Boolean) {
     val container = LocalContainer.current
@@ -201,6 +205,7 @@ private fun ExportLibrary(libraryHasBooks: Boolean) {
     val saving = rememberSaving()
     var preparing by remember { mutableStateOf<ExportOption?>(null) }
     var saved by remember { mutableStateOf<ExportOption?>(null) }
+    var privateReviews by rememberSaveable { mutableStateOf(false) }
     // Downloaded first, so a failed download leaves no empty file behind; then the reader chooses where it goes.
     var download by remember { mutableStateOf<Pair<ExportOption, ByteArray>?>(null) }
     val place = rememberLauncherForActivityResult(CreateDocument("text/csv")) { uri ->
@@ -231,13 +236,24 @@ private fun ExportLibrary(libraryHasBooks: Boolean) {
         Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SourceName(option.label)
             Text(option.description, style = Carrel.type.body, color = Carrel.colors.ink)
+            if (option == ExportOption.Goodreads) {
+                CheckRow("Include private reviews", privateReviews, { privateReviews = it })
+                if (privateReviews) {
+                    Text(
+                        "Goodreads and StoryGraph don’t have private reviews, so wherever you import this file, they’ll be public.",
+                        style = Carrel.type.body,
+                        color = Carrel.colors.inkSoft,
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 SecondaryButton(if (preparing == option) "Preparing…" else "Save CSV", {
                     saved = null
                     preparing = option
                     saving.run {
                         try {
-                            download = option to container.api.download("/library/export?format=${option.format}")
+                            val privateParameter = if (option == ExportOption.Goodreads && privateReviews) "&privateReviews=true" else ""
+                            download = option to container.api.download("/library/export?format=${option.format}$privateParameter")
                             place.launch("${option.file}-${LocalDate.now()}.csv")
                         } finally {
                             preparing = null
@@ -304,7 +320,7 @@ private fun UploadForm(libraryHasBooks: Boolean, heading: Boolean, onStarted: (I
                 FieldLabel("Books already in your library")
                 Choices(listOf(false to "Skip existing", true to "Overwrite existing"), overwrite, { overwrite = it })
                 Text(
-                    if (overwrite) "The export replaces the status, rating, and reading dates of books you already have."
+                    if (overwrite) "The export replaces the status, rating, and reading dates of books you already have, and their reviews where the export has one."
                     else "Books you already have stay as they are.",
                     style = Carrel.type.body,
                     color = Carrel.colors.inkFaint,

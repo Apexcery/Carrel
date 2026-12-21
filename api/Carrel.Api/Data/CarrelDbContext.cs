@@ -89,6 +89,7 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
                 t.HasCheckConstraint("ck_library_entries_progress_value", "progress_value >= 0");
                 t.HasCheckConstraint("ck_library_entries_progress_percent", "progress_percent between 0 and 100");
                 t.HasCheckConstraint("ck_library_entries_rating", "rating between 0.5 and 5 and mod(rating * 2, 1) = 0");
+                t.HasCheckConstraint("ck_library_entries_review", "(review is null) = (reviewed_at is null)");
             });
             entry.Property(e => e.Status).HasConversion<SnakeCaseEnumConverter<ReadingStatus>>();
             entry.Property(e => e.ProgressUnit).HasConversion<SnakeCaseEnumConverter<ProgressUnit>>();
@@ -102,6 +103,8 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
             entry.HasIndex(e => new { e.UserId, e.Status });
             entry.HasIndex(e => e.BookId);
             entry.HasIndex(e => e.EditionId);
+            // A reader's reviews, newest first, for profiles and activity.
+            entry.HasIndex(e => new { e.UserId, e.ReviewedAt }).HasFilter("reviewed_at is not null");
 
             entry.HasOne(e => e.Book).WithMany().OnDelete(DeleteBehavior.Restrict);
             entry.HasOne(e => e.Edition).WithMany().OnDelete(DeleteBehavior.SetNull);

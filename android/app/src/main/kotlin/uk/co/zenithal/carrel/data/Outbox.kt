@@ -209,10 +209,16 @@ class Outbox(private val context: Context, private val dao: WaitingChangeDao, pr
 /**
  * The one save to send in place of a book's last waiting save (`earlier`) and a new one (`later`), or null when both
  * must go. A save replaces the whole entry, so the later one alone ends the same, as long as neither changes the reading
- * history and they keep the same status; the earlier one's date stays, for any read dates a status change sets.
+ * history and they keep the same status; the earlier one's date stays, for any read dates a status change sets. A review
+ * only one of them changes is kept, as a save without one leaves it alone. Two that change it can't be combined: the
+ * review's dates depend on what it said before each.
  */
 fun replacing(earlier: SaveEntryRequest, later: SaveEntryRequest): SaveEntryRequest? =
-    if (earlier.reads == null && later.reads == null && earlier.status == later.status) later.copy(today = earlier.today) else null
+    if (earlier.reads == null && later.reads == null && earlier.status == later.status && (earlier.review == null || later.review == null)) {
+        later.copy(today = earlier.today, review = later.review ?: earlier.review)
+    } else {
+        null
+    }
 
 /** Sends the waiting library changes (see Outbox), run by WorkManager once there's a signal. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

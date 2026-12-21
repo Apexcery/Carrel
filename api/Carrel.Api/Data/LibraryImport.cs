@@ -70,6 +70,15 @@ public class ImportItem
     /// <summary>Reads to record, oldest first (JSON).</summary>
     public List<ImportedRead> Reads { get; set; } = [];
 
+    /// <summary>The reader's review, as plain text; public unless a Carrel export says otherwise.</summary>
+    public string? Review { get; set; }
+    public bool ReviewContainsSpoilers { get; set; }
+    public bool ReviewIsPrivate { get; set; }
+
+    /// <summary>When the review was written and last edited; only Carrel's own exports have them.</summary>
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public DateTimeOffset? ReviewEditedAt { get; set; }
+
     /// <summary>Custom shelves to put the book on, by name; made (private) for any the reader doesn't have yet.</summary>
     public string[] Shelves { get; set; } = [];
 

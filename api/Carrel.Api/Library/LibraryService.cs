@@ -17,7 +17,15 @@ public class LibraryConflictException() : Exception("This book was changed more 
 /// <summary>A user's library. Every query is scoped to the signed-in user's id.</summary>
 public class LibraryService(CarrelDbContext db)
 {
-    public async Task<LibraryItemDto[]> ListAsync(Guid userId, CancellationToken ct)
+    public Task<LibraryItemDto[]> ListAsync(Guid userId, CancellationToken ct) => ListAsync(userId, visitor: false, ct);
+
+    /// <summary>
+    /// The library as anyone but its reader may see it, on their profile: without private reviews, or reviews hidden
+    /// after a takedown. Everything that shows a reader's library to someone else goes through this.
+    /// </summary>
+    public Task<LibraryItemDto[]> ListForVisitorAsync(Guid userId, CancellationToken ct) => ListAsync(userId, visitor: true, ct);
+
+    private async Task<LibraryItemDto[]> ListAsync(Guid userId, bool visitor, CancellationToken ct)
     {
         var entries = await db.LibraryEntries
             .Where(e => e.UserId == userId)
@@ -29,11 +37,11 @@ public class LibraryService(CarrelDbContext db)
             .AsSplitQuery()
             .OrderByDescending(e => e.UpdatedAt)
             .ToListAsync(ct);
-        return entries.Select(e => new LibraryItemDto(ToDto(e), ToBook(e.Book, e.Edition))).ToArray();
+        return entries.Select(e => new LibraryItemDto(ToDto(e, visitor), ToBook(e.Book, e.Edition))).ToArray();
     }
 
     public async Task<LibraryEntryDto?> GetAsync(Guid userId, long bookId, CancellationToken ct) =>
-        await LoadAsync(userId, bookId, ct) is { } entry ? ToDto(entry) : null;
+        await LoadAsync(userId, bookId, ct) is { } entry ? ToDto(entry, visitor: false) : null;
 
     /// <summary>Creates or updates the entry; null if the book doesn't exist.</summary>
     public async Task<LibraryEntryDto?> SaveAsync(Guid userId, long bookId, SaveEntryRequest request, CancellationToken ct)
@@ -74,6 +82,10 @@ public class LibraryService(CarrelDbContext db)
         entry.Rating = request.Rating;
         entry.ProgressUnit = request.ProgressUnit;
         entry.ProgressValue = request.ProgressValue;
+        if (request.Review is { } review)
+        {
+            ApplyReview(entry, review, changedAt);
+        }
         if (request.Status == ReadingStatus.Read)
         {
             entry.ProgressPercent = 100;
@@ -101,7 +113,7 @@ public class LibraryService(CarrelDbContext db)
             db.ChangeTracker.Clear();
             return await SaveAsync(userId, bookId, request, ct);
         }
-        return ToDto(entry);
+        return ToDto(entry, visitor: false);
     }
 
     /// <summary>
@@ -177,6 +189,36 @@ public class LibraryService(CarrelDbContext db)
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Replaces the review, or removes it for empty text. A new review is dated when it was written; changing the text of
+    /// one already there dates the edit, and changing only its ticks doesn't. The takedown flag stays either way.
+    /// </summary>
+    private static void ApplyReview(LibraryEntry entry, ReviewInput review, DateTimeOffset changedAt)
+    {
+        var text = ReviewText.Normalise(review.Text);
+        if (text is null)
+        {
+            entry.Review = null;
+            entry.ReviewContainsSpoilers = false;
+            entry.ReviewIsPrivate = false;
+            entry.ReviewedAt = null;
+            entry.ReviewEditedAt = null;
+            return;
+        }
+        if (entry.Review is null)
+        {
+            entry.ReviewedAt = changedAt;
+            entry.ReviewEditedAt = null;
+        }
+        else if (entry.Review != text)
+        {
+            entry.ReviewEditedAt = changedAt;
+        }
+        entry.Review = text;
+        entry.ReviewContainsSpoilers = review.ContainsSpoilers;
+        entry.ReviewIsPrivate = review.IsPrivate;
     }
 
     /// <summary>When a change was made: the app's time for one saved offline, but never later than now.</summary>
@@ -283,6 +325,10 @@ public class LibraryService(CarrelDbContext db)
         {
             throw new LibraryValidationException("progressValue", "Progress is out of range.");
         }
+        if (ReviewText.Normalise(request.Review?.Text)?.Length > LibraryEntry.MaxReviewLength)
+        {
+            throw new LibraryValidationException("review", $"Keep your review to {LibraryEntry.MaxReviewLength:N0} characters.");
+        }
         if (request.Reads?.Any(r => r.StartedOn > r.FinishedOn) == true)
         {
             throw new LibraryValidationException("reads", "A read can't finish before it starts.");
@@ -297,7 +343,8 @@ public class LibraryService(CarrelDbContext db)
             .AsSplitQuery()
             .FirstOrDefaultAsync(e => e.UserId == userId && e.BookId == bookId, ct);
 
-    private static LibraryEntryDto ToDto(LibraryEntry entry) => new(
+    /// <summary>A visitor (anyone but the reader) gets only a review that's public and not hidden, with slurs and strong swearing masked.</summary>
+    private static LibraryEntryDto ToDto(LibraryEntry entry, bool visitor) => new(
         entry.Id,
         entry.BookId,
         entry.Status,
@@ -314,7 +361,10 @@ public class LibraryService(CarrelDbContext db)
             .OrderByDescending(r => r.FinishedOn ?? (r.FinishedDateUnknown ? DateOnly.MinValue : DateOnly.MaxValue))
             .ThenByDescending(r => r.StartedOn)
             .Select(r => new ReadDto(r.Id, r.StartedOn, r.FinishedOn, r.FinishedDateUnknown))
-            .ToArray());
+            .ToArray(),
+        entry is { Review: { } text, ReviewedAt: { } reviewedAt } && (!visitor || (!entry.ReviewIsPrivate && !entry.ReviewHidden))
+            ? new ReviewDto(visitor ? WordFilter.Mask(text) : text, entry.ReviewContainsSpoilers, entry.ReviewIsPrivate, reviewedAt, entry.ReviewEditedAt)
+            : null);
 
     /// <summary>Needs the book's authors, series, and editions loaded. Custom shelves use it too.</summary>
     internal static LibraryBookDto ToBook(Book book, Edition? edition)

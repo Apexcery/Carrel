@@ -190,7 +190,7 @@ function UploadForm({ libraryHasBooks, heading = false }: { libraryHasBooks: boo
           <p className="setting-hint">
             {existing === 'skip'
               ? 'Books you already have stay as they are.'
-              : 'The export replaces the status, rating, and reading dates of books you already have.'}
+              : 'The export replaces the status, rating, and reading dates of books you already have, and their reviews where the export has one.'}
           </p>
         </div>
       )}
@@ -215,22 +215,26 @@ const EXPORTS = [
     name: 'For Goodreads or StoryGraph',
     file: 'carrel-library-goodreads',
     description:
-      'In Goodreads’ format, which Goodreads and StoryGraph can both import. It keeps your shelves, ratings (rounded down to whole stars), latest finish dates, and how many times you’ve read each book.',
+      'In Goodreads’ format, which Goodreads and StoryGraph can both import. It keeps your shelves, ratings (rounded down to whole stars), reviews, latest finish dates, and how many times you’ve read each book.',
   },
   {
     format: 'carrel',
     name: 'Full Carrel export',
     file: 'carrel-library',
     description:
-      'Everything, including every read’s start and finish dates, half stars, and your progress. Keep it as a backup, or import it back into Carrel.',
+      'Everything, including every read’s start and finish dates, half stars, your progress, and your reviews. Keep it as a backup, or import it back into Carrel.',
   },
 ] as const
 
-/** Downloads of the reader's library, in Goodreads' format or Carrel's own. */
+/**
+ * Downloads of the reader's library, in Goodreads' format or Carrel's own. Goodreads' format has no private reviews, so
+ * those stay out of it unless the reader asks for them.
+ */
 function ExportLibrary({ libraryHasBooks }: { libraryHasBooks: boolean }) {
+  const [privateReviews, setPrivateReviews] = useState(false)
   const download = useMutation({
     mutationFn: async ({ format, file }: (typeof EXPORTS)[number]) => {
-      const blob = await apiDownload(`/library/export?format=${format}`)
+      const blob = await apiDownload(`/library/export?format=${format}${format === 'goodreads' && privateReviews ? '&privateReviews=true' : ''}`)
       // Saved through a temporary link, since the request needs the reader's token and a plain link can't send it.
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -253,6 +257,21 @@ function ExportLibrary({ libraryHasBooks }: { libraryHasBooks: boolean }) {
               <div key={option.format} className="export-option">
                 <h3 className="import-source-name">{option.name}</h3>
                 <p>{option.description}</p>
+                {option.format === 'goodreads' && (
+                  <>
+                    <div className="review-ticks">
+                      <label>
+                        <input type="checkbox" checked={privateReviews} onChange={(e) => setPrivateReviews(e.target.checked)} />
+                        <span className="mono">Include private reviews</span>
+                      </label>
+                    </div>
+                    {privateReviews && (
+                      <p className="muted">
+                        Goodreads and StoryGraph don’t have private reviews, so wherever you import this file, they’ll be public.
+                      </p>
+                    )}
+                  </>
+                )}
                 <button
                   type="button"
                   className="secondary-button"

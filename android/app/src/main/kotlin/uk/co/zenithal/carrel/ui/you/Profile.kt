@@ -86,11 +86,11 @@ import kotlin.math.roundToInt
 
 /**
  * The signed-in reader's profile, as the website's, less the shelves (those are in the Library tab): their picture,
- * username, and book count, sharing it while it's public, this year's reading goal, and their year so far. While Year
- * in Review is open, a banner above points to it.
+ * username, and book count, sharing it while it's public, this year's reading goal, their year so far, and their newest
+ * reviews. While Year in Review is open, a banner above points to it.
  */
 @Composable
-fun ProfileSection(profile: Profile, openYearReview: () -> Unit, openSettings: () -> Unit) {
+fun ProfileSection(profile: Profile, openYearReview: () -> Unit, openBook: (path: String) -> Unit, openReviews: () -> Unit, openSettings: () -> Unit) {
     val library = rememberLoaded(LIBRARY_PATH, LibrarySerializer)
     val items = library.loaded.data
     val year = LocalDateTime.now().year
@@ -101,6 +101,7 @@ fun ProfileSection(profile: Profile, openYearReview: () -> Unit, openSettings: (
         items != null -> {
             ReadingGoal(items, profile.goals, year)
             YearInBooks(items, year)
+            ProfileReviews(items, owner = null, openBook, openReviews)
         }
         library.loaded.error != null -> ErrorNotice(library.loaded.error.message.orEmpty(), library.retry, Modifier.padding(top = 32.dp))
         else -> Column(Modifier.padding(top = 48.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -2,15 +2,19 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGetOrNull, apiSend } from '../api'
 import { formatDuration, localToday } from '../format'
-import type { BookDetail, Edition, LibraryEntry, ProgressUnit, ReadingStatus, SaveEntryRequest } from '../types'
+import type { BookDetail, Edition, LibraryEntry, ProgressUnit, ReadingStatus, Review, SaveEntryRequest } from '../types'
 import { EditionPicker } from './EditionPicker'
 import { ErrorNotice } from './ErrorNotice'
+import { ReviewDates, ReviewText } from './Reviews'
 import { Select } from './Select'
 import { ShelfPicker } from './ShelfPicker'
 import { StarRating } from './StarRating'
 
 /** Started but not finished: these show and edit progress. */
 const IN_PROGRESS: ReadingStatus[] = ['reading', 'paused']
+
+/** As the API allows (LibraryEntry.MaxReviewLength). */
+const REVIEW_MAX_LENGTH = 20_000
 
 /**
  * The signed-in reader's shelf entry for a book. Status, rating, and custom shelves save as soon as they change;
@@ -81,6 +85,14 @@ export function LibraryPanel({ book }: { book: BookDetail }) {
             <StarRating value={current.rating} disabled={busy} onChange={(rating) => save.mutate({ rating })} />
           </div>
 
+          <ReviewBox
+            // Starts over from the saved review whenever it changes.
+            key={`${current.review?.text}:${current.review?.containsSpoilers}:${current.review?.isPrivate}`}
+            review={current.review ?? null}
+            busy={busy}
+            onSave={(review, onDone) => save.mutate({ review }, { onSuccess: onDone })}
+          />
+
           {IN_PROGRESS.includes(current.status) && (
             <div className="progress">
               <div className="progress-bar" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100}
@@ -127,6 +139,115 @@ export function LibraryPanel({ book }: { book: BookDetail }) {
 
       {(save.error ?? remove.error) && <ErrorNotice error={save.error ?? remove.error} />}
     </section>
+  )
+}
+
+type ReviewInput = NonNullable<SaveEntryRequest['review']>
+
+/**
+ * The reader's review of the book, under their rating: shown as written, with Edit to change it, or Write a review.
+ * Plain text with line breaks; the two ticks say whether it holds spoilers and whether only the reader sees it.
+ */
+function ReviewBox({
+  review,
+  busy,
+  onSave,
+}: {
+  review: Review | null
+  busy: boolean
+  onSave: (review: ReviewInput, onDone: () => void) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(review?.text ?? '')
+  const [containsSpoilers, setContainsSpoilers] = useState(review?.containsSpoilers ?? false)
+  const [isPrivate, setIsPrivate] = useState(review?.isPrivate ?? false)
+
+  function cancel() {
+    setText(review?.text ?? '')
+    setContainsSpoilers(review?.containsSpoilers ?? false)
+    setIsPrivate(review?.isPrivate ?? false)
+    setEditing(false)
+  }
+
+  if (!editing) {
+    if (!review) {
+      return (
+        <div className="shelf-row">
+          <span className="shelf-label">Your review</span>
+          <button type="button" className="link-button" disabled={busy} onClick={() => setEditing(true)}>
+            Write a review
+          </button>
+        </div>
+      )
+    }
+    return (
+      <div className="review-box">
+        <p className="shelf-label">Your review</p>
+        <p className="review-meta">
+          <ReviewDates review={review} />
+          {review.isPrivate && <span className="mono shelf-private">Private</span>}
+          {review.containsSpoilers && <span className="mono shelf-private">Contains spoilers</span>}
+        </p>
+        <ReviewText review={review} hideSpoilers={false} />
+        <button type="button" className="link-button" disabled={busy} onClick={() => setEditing(true)}>
+          Edit review
+        </button>
+      </div>
+    )
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    onSave({ text: text.trim(), containsSpoilers, isPrivate }, () => setEditing(false))
+  }
+
+  return (
+    <form className="review-box review-form" onSubmit={submit}>
+      <label className="shelf-label" htmlFor="review-text">
+        Your review
+      </label>
+      <textarea
+        id="review-text"
+        rows={8}
+        maxLength={REVIEW_MAX_LENGTH}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        // Opened by the reader to write, so the cursor goes straight there.
+        autoFocus
+      />
+      <div className="review-ticks">
+        <label>
+          <input type="checkbox" checked={containsSpoilers} onChange={(e) => setContainsSpoilers(e.target.checked)} />
+          <span className="mono">Contains spoilers</span>
+        </label>
+        <label>
+          <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} />
+          <span className="mono">Keep private</span>
+        </label>
+      </div>
+      <div className="shelf-actions">
+        <button type="submit" className="primary-button" disabled={busy || text.trim() === ''}>
+          {busy ? 'Saving…' : 'Save review'}
+        </button>
+        <button type="button" className="link-button" onClick={cancel}>
+          Cancel
+        </button>
+        {review && (
+          <button
+            type="button"
+            className="link-button shelf-remove"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm('Delete your review of this book?')) {
+                onSave({ text: '', containsSpoilers: false, isPrivate: false }, () => setEditing(false))
+              }
+            }}
+          >
+            Delete review
+          </button>
+        )}
+      </div>
+    </form>
   )
 }
 
@@ -293,7 +414,11 @@ function EditForm({
           className="link-button shelf-remove"
           disabled={busy}
           onClick={() => {
-            if (window.confirm('Remove this book from your library? Its rating, progress, and read dates will be deleted.')) {
+            if (
+              window.confirm(
+                `Remove this book from your library? Its rating, ${entry.review ? 'review, ' : ''}progress, and read dates will be deleted.`,
+              )
+            ) {
               onRemove()
             }
           }}

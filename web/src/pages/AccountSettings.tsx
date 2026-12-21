@@ -550,8 +550,8 @@ function DeleteLibraryRow() {
     >
       <form className="settings-form" onSubmit={submit}>
         <p className="setting-warning">
-          This deletes every book in your library, along with your ratings, progress, reading history, custom shelves,
-          and imports. Your
+          This deletes every book in your library, along with your ratings, reviews, progress, reading history, custom
+          shelves, and imports. Your
           account and username stay. It can’t be undone.
         </p>
         <input type="email" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
@@ -618,7 +618,8 @@ function DeleteAccountRow() {
     >
       <form className="settings-form" onSubmit={submit}>
         <p className="setting-warning">
-          This deletes your account, along with your library, ratings, progress, and reading history. It can’t be undone.
+          This deletes your account, along with your library, ratings, reviews, progress, and reading history. It can’t be
+          undone.
         </p>
         <input type="email" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
         <label>

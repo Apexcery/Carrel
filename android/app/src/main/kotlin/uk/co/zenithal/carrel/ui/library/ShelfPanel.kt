@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,14 +49,19 @@ import uk.co.zenithal.carrel.data.LIBRARY_PATH
 import uk.co.zenithal.carrel.data.LibraryEntry
 import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.ProgressUnit
+import uk.co.zenithal.carrel.data.REVIEW_MAX_LENGTH
 import uk.co.zenithal.carrel.data.ReadInput
 import uk.co.zenithal.carrel.data.ReadingStatus
+import uk.co.zenithal.carrel.data.Review
+import uk.co.zenithal.carrel.data.ReviewInput
 import uk.co.zenithal.carrel.data.SaveEntryRequest
 import uk.co.zenithal.carrel.data.formatDate
 import uk.co.zenithal.carrel.data.formatProgressValue
 import uk.co.zenithal.carrel.data.parseProgressValue
 import uk.co.zenithal.carrel.data.progressSummary
+import uk.co.zenithal.carrel.data.reviewDates
 import uk.co.zenithal.carrel.data.toRequest
+import uk.co.zenithal.carrel.ui.you.ReviewBody
 import uk.co.zenithal.carrel.ui.components.CheckRow
 import uk.co.zenithal.carrel.ui.components.ErrorNotice
 import uk.co.zenithal.carrel.ui.components.Field
@@ -90,6 +96,7 @@ fun ShelfPanel(book: BookDetail, openBook: (path: String) -> Unit, finished: Boo
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var reviewing by rememberSaveable { mutableStateOf(false) }
     var showFinished by rememberSaveable { mutableStateOf(finished) }
     val waiting by container.outbox.waitingBooks.collectAsStateWithLifecycle(emptyList())
     val online by container.connectivity.online.collectAsStateWithLifecycle()
@@ -134,6 +141,10 @@ fun ShelfPanel(book: BookDetail, openBook: (path: String) -> Unit, finished: Boo
                 FieldLabel("Your rating")
                 StarRating(entry.rating, { rating -> save(entry.toRequest().copy(rating = rating)) {} }, enabled = !busy)
             }
+            YourReview(entry.review) {
+                error = null
+                reviewing = true
+            }
             if (entry.status.inProgress) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ProgressBar(entry.progressPercent)
@@ -152,7 +163,21 @@ fun ShelfPanel(book: BookDetail, openBook: (path: String) -> Unit, finished: Boo
                 color = Carrel.colors.inkSoft,
             )
         }
-        if (!editing) error?.let { FormMessage(it, Tone.Error) }
+        if (!editing && !reviewing) error?.let { FormMessage(it, Tone.Error) }
+    }
+
+    if (reviewing && entry != null) {
+        ReviewSheet(
+            book = book,
+            review = entry.review,
+            busy = busy,
+            error = error,
+            onSave = { input -> save(entry.toRequest().copy(review = input)) { reviewing = false } },
+            onClose = {
+                error = null
+                reviewing = false
+            },
+        )
     }
 
     if (showFinished) {
@@ -192,6 +217,99 @@ private fun PanelFrame(content: @Composable () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) { content() }
+}
+
+/** The reader's review under their rating, as written, with Edit; or Write a review. */
+@Composable
+private fun YourReview(review: Review?, onEdit: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Your review")
+        if (review == null) {
+            LinkButton("Write a review", onEdit)
+        } else {
+            val notes = listOfNotNull("Private".takeIf { review.isPrivate }, "Contains spoilers".takeIf { review.containsSpoilers })
+            Text((listOf(reviewDates(review)) + notes).joinToString(" · "), style = Carrel.type.mono, color = Carrel.colors.inkSoft)
+            ReviewBody(review, hideSpoilers = false)
+            LinkButton("Edit review", onEdit)
+        }
+    }
+}
+
+/**
+ * Writing or changing the review, in a sheet as the other edits are: plain text with line breaks, and whether it holds
+ * spoilers or is only for the reader. Saved with the rest of the entry, so it syncs later without a signal.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReviewSheet(
+    book: BookDetail,
+    review: Review?,
+    busy: Boolean,
+    error: String?,
+    onSave: (ReviewInput) -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = Carrel.colors
+    var text by rememberSaveable { mutableStateOf(review?.text.orEmpty()) }
+    var containsSpoilers by rememberSaveable { mutableStateOf(review?.containsSpoilers ?: false) }
+    var keepPrivate by rememberSaveable { mutableStateOf(review?.isPrivate ?: false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.paper,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Column {
+                Kicker("Your review")
+                Text(book.title, style = Carrel.type.heading, color = colors.ink, modifier = Modifier.padding(top = 6.dp))
+            }
+            Field(
+                "Review",
+                text,
+                { text = it.take(REVIEW_MAX_LENGTH) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                lines = 6,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CheckRow("Contains spoilers", containsSpoilers, { containsSpoilers = it })
+                CheckRow("Keep private", keepPrivate, { keepPrivate = it })
+            }
+            error?.let { FormMessage(it, Tone.Error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                PrimaryButton(
+                    if (busy) "Saving…" else "Save review",
+                    { onSave(ReviewInput(text.trim(), containsSpoilers, keepPrivate)) },
+                    enabled = !busy && text.isNotBlank(),
+                )
+                LinkButton("Cancel", onClose)
+            }
+            if (review != null) LinkButton("Delete review", { confirmingDelete = true }, color = colors.danger)
+        }
+    }
+
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            containerColor = colors.paperRaised,
+            text = { Text("Delete your review of this book?", style = Carrel.type.body, color = colors.ink) },
+            confirmButton = {
+                LinkButton("Delete", {
+                    confirmingDelete = false
+                    onSave(ReviewInput(""))
+                }, Modifier.padding(horizontal = 8.dp), color = colors.danger)
+            },
+            dismissButton = { LinkButton("Cancel", { confirmingDelete = false }, Modifier.padding(horizontal = 8.dp)) },
+        )
+    }
 }
 
 /** A read being edited; `key` tells rows apart, since new reads have no id yet. */
@@ -323,7 +441,7 @@ private fun EditSheet(
             containerColor = colors.paperRaised,
             text = {
                 Text(
-                    "Remove this book from your library? Its rating, progress, and read dates will be deleted.",
+                    "Remove this book from your library? Its rating, ${if (entry.review != null) "review, " else ""}progress, and read dates will be deleted.",
                     style = Carrel.type.body,
                     color = colors.ink,
                 )

@@ -196,6 +196,17 @@ export interface LibraryEntry {
   addedAt: string
   updatedAt: string
   reads: Read[]
+  /** Visitors only get public reviews. An API from before reviews sends none. */
+  review?: Review | null
+}
+
+export interface Review {
+  text: string
+  containsSpoilers: boolean
+  isPrivate: boolean
+  reviewedAt: string
+  /** When the text last changed, if it has since it was written. */
+  editedAt: string | null
 }
 
 export interface Read {
@@ -215,6 +226,8 @@ export interface SaveEntryRequest {
   today: string
   /** When given, replaces the reading history: reads with an id are updated, without one added, missing ones deleted. */
   reads?: { id: number | null; startedOn: string | null; finishedOn: string | null; finishedDateUnknown: boolean }[]
+  /** When given, replaces the review (empty text removes it); left out, the review stays as it is. */
+  review?: { text: string; containsSpoilers: boolean; isPrivate: boolean }
 }
 
 export interface LibraryItem {

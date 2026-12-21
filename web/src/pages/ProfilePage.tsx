@@ -5,12 +5,13 @@ import { ErrorNotice } from '../components/ErrorNotice'
 import { ImageViewer } from '../components/ImageViewer'
 import { CustomShelfTitle, ReadingStrip, ShelfStrip, ShelfTitle } from '../components/LibraryShelves'
 import { ReadingGoalPanel } from '../components/ReadingGoal'
+import { ReviewCard } from '../components/Reviews'
 import { YearInBooks } from '../components/YearInBooks'
 import { YearReviewBanner } from '../components/YearReviewBanner'
 import { usePageTitle } from '../pageTitle'
 import { useReader } from '../readers'
-import { customShelfItems, shelfItems } from '../shelves'
-import type { ReadingStatus } from '../types'
+import { customShelfItems, reviewedItems, reviewsPath, shelfItems } from '../shelves'
+import type { LibraryItem, ReadingStatus } from '../types'
 import { reviewYear } from '../yearReview'
 import { NOT_FOUND_TITLE, NotFoundPage } from './NotFoundPage'
 
@@ -20,6 +21,8 @@ const SHELVES: ReadingStatus[] = ['reading', 'paused', 'want_to_read', 'read', '
 const SHELF_BOOKS = 12
 /** More on Read, which runs the full width of two columns on very wide screens (see .profile-shelves). */
 const READ_SHELF_BOOKS = 24
+/** Newest reviews shown; All reviews has the rest. */
+const PROFILE_REVIEWS = 3
 
 /**
  * A reader's profile at /@username: every shelf and their year so far. Anyone can see a public profile (and its public
@@ -116,12 +119,54 @@ export function ProfilePage() {
             })}
           </div>
         )}
+
+        <ProfileReviews library={library} username={reader.username} isOwn={isOwn} />
       </section>
       <aside className="profile-year">
         <ReadingGoalPanel items={library} goals={reader.goals} username={reader.username} isOwn={isOwn} />
         <YearInBooks items={library} username={reader.username} isOwn={isOwn} />
       </aside>
     </div>
+  )
+}
+
+/**
+ * The reader's newest reviews, with All reviews for the rest. Visitors only get public ones from the API, and see the
+ * section only when there are some.
+ */
+function ProfileReviews({ library, username, isOwn }: { library: LibraryItem[]; username: string; isOwn: boolean }) {
+  const reviews = reviewedItems(library)
+  if (reviews.length === 0 && !isOwn) {
+    return null
+  }
+  return (
+    <section className="profile-reviews">
+      <h2 className="section-title">
+        {reviews.length === 0 ? (
+          'Reviews'
+        ) : (
+          <Link to={reviewsPath(username)} className="shelf-title-link">
+            Reviews ({reviews.length})
+          </Link>
+        )}
+      </h2>
+      {reviews.length === 0 ? (
+        <p className="muted">No reviews yet. Write one on a book’s page, under your rating.</p>
+      ) : (
+        <>
+          <div className="review-list">
+            {reviews.slice(0, PROFILE_REVIEWS).map((reviewed) => (
+              <ReviewCard key={reviewed.item.entry.id} reviewed={reviewed} username={username} isOwn={isOwn} short />
+            ))}
+          </div>
+          {reviews.length > PROFILE_REVIEWS && (
+            <Link to={reviewsPath(username)} className="link-button review-all">
+              All reviews
+            </Link>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 
