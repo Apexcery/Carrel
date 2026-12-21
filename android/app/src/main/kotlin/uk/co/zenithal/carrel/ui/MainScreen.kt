@@ -252,6 +252,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                     openBook,
                     openSeries,
                     openAuthor,
+                    openReader,
                     openGenre,
                     { nav.navigate(GenresRoute) },
                     { isbn -> nav.navigate(FindBookRoute(isbn, fallback = "")) },

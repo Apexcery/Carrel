@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Carrel.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -34,12 +35,35 @@ public record OwnFollowsDto(int FollowingCount, int FollowersCount, FollowReques
 /// Following other readers. A public profile is followed straight away; a private one gets a request its reader
 /// approves or declines. Approved followers see a private profile as visitors see a public one.
 /// </summary>
-public static class FollowEndpoints
+public static partial class FollowEndpoints
 {
     public const int ListPageSize = 50;
+    private const int SearchLimit = 20;
 
     public static void MapFollowEndpoints(this IEndpointRouteBuilder app)
     {
+        // Readers with public profiles whose usernames contain the search, closest first. Private ones never show, even to
+        // their followers. Anything that couldn't be part of a username, such as a title with spaces, finds no one.
+        app.MapGet("/readers", async (string? q, CarrelDbContext db, ProfilePictures pictures, CancellationToken ct) =>
+            {
+                var part = (q ?? "").Trim().TrimStart('@').ToLowerInvariant();
+                if (!UsernamePart().IsMatch(part))
+                {
+                    return [];
+                }
+                var found = await db.Profiles
+                    .Where(p => p.IsPublic && p.Username.ToLower().Contains(part))
+                    .OrderByDescending(p => p.Username.ToLower() == part)
+                    .ThenByDescending(p => p.Username.ToLower().StartsWith(part))
+                    .ThenBy(p => p.Username.ToLower())
+                    .Take(SearchLimit)
+                    .Select(p => new { p.Username, p.AvatarPath })
+                    .ToListAsync(ct);
+                return found.Select(p => new ReaderSummaryDto(p.Username, pictures.PublicUrl(p.AvatarPath))).ToArray();
+            })
+            .AllowAnonymous()
+            .RequireRateLimiting(ProfileEndpoints.ReadersRateLimit);
+
         var readers = app.MapGroup("/readers/{username}");
 
         readers.MapPost("/follow", async (string username, ClaimsPrincipal user, CarrelDbContext db, CancellationToken ct) =>
@@ -221,4 +245,7 @@ public static class FollowEndpoints
             page.Take(ListPageSize).Select(p => new ReaderSummaryDto(p.Username, pictures.PublicUrl(p.AvatarPath))).ToArray(),
             page.Count > ListPageSize, hidden));
     }
+
+    [GeneratedRegex("^[a-z0-9_-]{2,20}$")]
+    private static partial Regex UsernamePart();
 }

@@ -825,15 +825,18 @@ a.primary-button:hover {
   max-width: 34em;
 }
 
-/* Signed in, the home page's suggestions are in two tabs. */
+/* Signed in, the home page's suggestions are in two tabs. The search page's results use the same tabs, whose counts
+   can make them wider than a phone, so they scroll sideways. */
 .home-tabs {
   display: flex;
   margin-top: 28px;
-  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--rule);
 }
 
 .home-tabs a {
-  margin-bottom: -1px;
+  flex: none;
   padding: 0.6em 14px;
   border-bottom: 2px solid transparent;
   font-family: var(--font-mono);
@@ -865,6 +868,10 @@ a.primary-button:hover {
 
 .search-header {
   margin-bottom: 28px;
+}
+
+.search-results {
+  margin-top: 28px;
 }
 
 .search-title {

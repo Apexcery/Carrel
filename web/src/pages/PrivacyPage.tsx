@@ -89,7 +89,8 @@ export function PrivacyPage() {
         your picture, and your library: your shelves (including the ones you make), ratings, public reviews, reading
         progress, reading dates, and reading goals. It also shows how many readers you follow and how many follow you,
         and lists them.
-        Profiles are public unless you make yours private, so anyone can see it, including people who aren’t signed in.
+        Profiles are public unless you make yours private, so anyone can see it, including people who aren’t signed in,
+        and find it by searching for your username.
         You can make it private when you choose your username, or at any time in Settings, under Account; then only you
         and the readers you let follow you can see it. Readers who are signed in can still see your username and ask to
         follow you, and you approve or decline each request. Making your profile private keeps the followers you already

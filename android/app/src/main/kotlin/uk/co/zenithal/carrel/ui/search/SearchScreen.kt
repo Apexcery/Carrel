@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,6 +76,7 @@ import uk.co.zenithal.carrel.data.GenreLink
 import uk.co.zenithal.carrel.data.LIBRARY_PATH
 import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.PickGroup
+import uk.co.zenithal.carrel.data.ReaderSummary
 import uk.co.zenithal.carrel.data.ReadingStatus
 import uk.co.zenithal.carrel.data.TopGenrePicks
 import uk.co.zenithal.carrel.data.displaySubtitle
@@ -82,6 +84,7 @@ import uk.co.zenithal.carrel.data.formatCount
 import uk.co.zenithal.carrel.data.listNames
 import uk.co.zenithal.carrel.data.randomPick
 import uk.co.zenithal.carrel.data.seriesPosition
+import uk.co.zenithal.carrel.ui.auth.Muted
 import uk.co.zenithal.carrel.ui.components.Cover
 import uk.co.zenithal.carrel.ui.components.ErrorNotice
 import uk.co.zenithal.carrel.ui.components.FormMessage
@@ -92,6 +95,7 @@ import uk.co.zenithal.carrel.ui.components.Kicker
 import uk.co.zenithal.carrel.ui.components.LinkButton
 import uk.co.zenithal.carrel.ui.components.SectionTitle
 import uk.co.zenithal.carrel.ui.components.SkeletonLine
+import uk.co.zenithal.carrel.ui.components.Tabs
 import uk.co.zenithal.carrel.ui.components.Tone
 import uk.co.zenithal.carrel.ui.rememberLoaded
 import uk.co.zenithal.carrel.ui.rememberOwnedHardcoverIds
@@ -109,6 +113,7 @@ fun SearchScreen(
     openBook: (path: String) -> Unit,
     openSeries: (hardcoverId: Int, fromBook: Int?) -> Unit,
     openAuthor: (hardcoverId: Int) -> Unit,
+    openReader: (username: String) -> Unit,
     openGenre: (GenreLink) -> Unit,
     openAllGenres: () -> Unit,
     findIsbn: (isbn: String) -> Unit,
@@ -190,8 +195,8 @@ fun SearchScreen(
 
     // Load the next page as the reader nears the end of what's shown.
     val nearEnd by remember { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 4 } }
-    LaunchedEffect(nearEnd, model.results.size) {
-        if (nearEnd && model.results.isNotEmpty() && model.error == null) model.loadMore()
+    LaunchedEffect(nearEnd, model.results.size, model.tab) {
+        if (nearEnd && model.tab == SearchTab.Books && model.results.isNotEmpty() && model.error == null) model.loadMore()
     }
 
     LazyColumn(state = list, modifier = Modifier.fillMaxSize().background(Carrel.colors.paper), contentPadding = PaddingValues(16.dp, 20.dp)) {
@@ -219,29 +224,46 @@ fun SearchScreen(
                 Column(Modifier.padding(top = 28.dp, bottom = 12.dp)) {
                     Kicker("Search")
                     Text("“$query”", style = Carrel.type.displayMedium, color = Carrel.colors.ink, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-                    model.found?.let {
-                        Text(
-                            if (it == 0) "No books found" else "${formatCount(it)} ${if (it == 1) "book" else "books"}",
-                            style = Carrel.type.mono,
-                            color = Carrel.colors.inkSoft,
-                        )
+                    val tabs = SearchTab.entries.map { tab ->
+                        val count = when (tab) {
+                            SearchTab.Books -> model.found
+                            SearchTab.Authors -> model.authors.found?.size
+                            SearchTab.Readers -> model.readers.found?.size
+                        }
+                        tab to listOfNotNull(tab.name, count?.let(::formatCount)).joinToString(" ")
                     }
+                    Tabs(tabs, model.tab, { model.tab = it }, Modifier.padding(top = 14.dp))
                 }
             }
-            if (model.authors.isNotEmpty()) {
-                item { Authors(model.authors, openAuthor) }
-            }
-            itemsIndexed(model.results, key = { _, r -> r.hardcoverId?.toString() ?: r.openLibraryWorkId.orEmpty() }) { index, result ->
-                if (index > 0) HorizontalDivider(color = Carrel.colors.rule)
-                ResultCard(result, openBook, openSeries)
-            }
-            if (model.loading) {
-                items(if (model.results.isEmpty()) 4 else 1) { ResultSkeleton() }
-            }
-            model.error?.let { message ->
-                item { ErrorNotice(message, { model.loadMore() }) }
+            when (model.tab) {
+                SearchTab.Books -> {
+                    itemsIndexed(model.results, key = { _, r -> r.hardcoverId?.toString() ?: r.openLibraryWorkId.orEmpty() }) { index, result ->
+                        if (index > 0) HorizontalDivider(color = Carrel.colors.rule)
+                        ResultCard(result, openBook, openSeries)
+                    }
+                    if (model.loading) {
+                        items(if (model.results.isEmpty()) 4 else 1) { ResultSkeleton() }
+                    }
+                    if (model.found == 0) item { Muted("No books found.") }
+                    model.error?.let { message ->
+                        item { ErrorNotice(message, { model.loadMore() }) }
+                    }
+                }
+                SearchTab.Authors -> matches(model.authors, "No authors found.", model::loadAuthors) { AuthorRow(it, openAuthor) }
+                SearchTab.Readers ->
+                    matches(model.readers, "No readers found. Only public profiles show here.", model::loadReaders) { ReaderRow(it, openReader) }
             }
         }
+    }
+}
+
+/** The Authors or Readers tab: a row for each one found. */
+private fun <T> LazyListScope.matches(matches: Matches<T>, none: String, retry: () -> Unit, row: @Composable (T) -> Unit) {
+    when {
+        matches.error != null -> item { ErrorNotice(matches.error, retry) }
+        matches.found == null -> items(4) { ResultSkeleton() }
+        matches.found.isEmpty() -> item { Muted(none) }
+        else -> items(matches.found) { row(it) }
     }
 }
 
@@ -392,29 +414,35 @@ private fun Idle(
     }
 }
 
-/** Authors whose names match the search, above the books: photo, name, and a few of their best-known titles. */
+/** An author whose name matches the search: photo, name, and a few of their best-known titles. */
 @Composable
-private fun Authors(authors: List<AuthorSearchResult>, openAuthor: (Int) -> Unit) {
+private fun AuthorRow(author: AuthorSearchResult, openAuthor: (Int) -> Unit) {
     val colors = Carrel.colors
-    Column(Modifier.padding(top = 16.dp, bottom = 24.dp)) {
-        SectionTitle("Authors")
-        Column(Modifier.padding(top = 8.dp)) {
-            authors.forEach { author ->
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { openAuthor(author.hardcoverId) }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Avatar(author.photoUrl, "Photo of ${author.name}", 48.dp, zoomable = false)
-                    Column(Modifier.weight(1f)) {
-                        Text(author.name, style = Carrel.type.heading, color = colors.ink)
-                        if (author.knownFor.isNotEmpty()) {
-                            Text(listNames(author.knownFor), style = Carrel.type.body, color = colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { openAuthor(author.hardcoverId) }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Avatar(author.photoUrl, "Photo of ${author.name}", 48.dp, zoomable = false)
+        Column(Modifier.weight(1f)) {
+            Text(author.name, style = Carrel.type.heading, color = colors.ink)
+            if (author.knownFor.isNotEmpty()) {
+                Text(listNames(author.knownFor), style = Carrel.type.body, color = colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/** A reader with a public profile whose username matches, laid out as an author is. */
+@Composable
+private fun ReaderRow(reader: ReaderSummary, openReader: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { openReader(reader.username) }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Avatar(reader.avatarUrl, "@${reader.username}’s profile picture", 48.dp, zoomable = false)
+        Text("@${reader.username}", style = Carrel.type.heading, color = Carrel.colors.ink, modifier = Modifier.weight(1f))
     }
 }
 
