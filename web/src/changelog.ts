@@ -6,6 +6,17 @@ export type Release = { date: string; android?: string; changes: string[] }
 
 export const CHANGELOG: Release[] = [
   {
+    date: '2026-12-21',
+    android: '0.12.0',
+    changes: [
+      'Write a review of any book in your library. Reviews show on your profile, or only to you if you tick Keep private, and you can hide spoilers until they’re tapped.',
+      'Reviews come across when you import from Goodreads or StoryGraph, and they’re included in your exports.',
+      'Follow other readers, and see what they’re reading in the Following tab on your home page. If your profile is private, you choose who can follow you.',
+      'Search finds readers by username, with books, authors, and readers each in their own tab.',
+      'Year in Review looks back at the books you finished this year. It’s open from 25 December to 7 January, from your home page and profile.',
+    ],
+  },
+  {
     date: '2026-12-19',
     android: '0.11.0',
     changes: [
