@@ -82,6 +82,7 @@ public class LibraryService(CarrelDbContext db)
         entry.Rating = request.Rating;
         entry.ProgressUnit = request.ProgressUnit;
         entry.ProgressValue = request.ProgressValue;
+        var hadReview = entry.Review is not null;
         if (request.Review is { } review)
         {
             ApplyReview(entry, review, changedAt);
@@ -116,6 +117,11 @@ public class LibraryService(CarrelDbContext db)
         if (activity is { } kind)
         {
             await RecordAsync(userId, entry.Id, kind, changedAt, ct);
+        }
+        // A new review, not an edit, and private ones too, in case they're made public; the feed checks that.
+        if (!hadReview && entry.Review is not null)
+        {
+            await RecordAsync(userId, entry.Id, ActivityKind.Reviewed, changedAt, ct);
         }
         return ToDto(entry, visitor: false);
     }
@@ -362,6 +368,11 @@ public class LibraryService(CarrelDbContext db)
             .FirstOrDefaultAsync(e => e.UserId == userId && e.BookId == bookId, ct);
 
     /// <summary>A visitor (anyone but the reader) gets only a review that's public and not hidden, with slurs and strong swearing masked.</summary>
+    internal static ReviewDto? ToReview(LibraryEntry entry, bool visitor) =>
+        entry is { Review: { } text, ReviewedAt: { } reviewedAt } && (!visitor || (!entry.ReviewIsPrivate && !entry.ReviewHidden))
+            ? new ReviewDto(visitor ? WordFilter.Mask(text) : text, entry.ReviewContainsSpoilers, entry.ReviewIsPrivate, reviewedAt, entry.ReviewEditedAt)
+            : null;
+
     private static LibraryEntryDto ToDto(LibraryEntry entry, bool visitor) => new(
         entry.Id,
         entry.BookId,
@@ -380,11 +391,9 @@ public class LibraryService(CarrelDbContext db)
             .ThenByDescending(r => r.StartedOn)
             .Select(r => new ReadDto(r.Id, r.StartedOn, r.FinishedOn, r.FinishedDateUnknown))
             .ToArray(),
-        entry is { Review: { } text, ReviewedAt: { } reviewedAt } && (!visitor || (!entry.ReviewIsPrivate && !entry.ReviewHidden))
-            ? new ReviewDto(visitor ? WordFilter.Mask(text) : text, entry.ReviewContainsSpoilers, entry.ReviewIsPrivate, reviewedAt, entry.ReviewEditedAt)
-            : null);
+        ToReview(entry, visitor));
 
-    /// <summary>Needs the book's authors, series, and editions loaded. Custom shelves use it too.</summary>
+    /// <summary>Needs the book's authors, series, and editions loaded. Custom shelves and the feed use it too.</summary>
     internal static LibraryBookDto ToBook(Book book, Edition? edition)
     {
         var series = book.Series

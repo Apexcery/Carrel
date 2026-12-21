@@ -57,13 +57,19 @@ private const val SUGGESTIONS_SHOWN = 12
 private val SUGGESTIONS = ListSerializer(BookSuggestion.serializer())
 
 /**
- * Suggestions, as the website's home page: signed in, in two tabs (For you, from the reader's library, and Discover,
- * the same for everyone); signed out, just Discover. The reader's own shelves are in the Library tab. The open book at
- * the top opens reading (`openReading`). While Year in Review is open, a banner points the reader to theirs
- * (`openYearReview`, null until they have a username).
+ * As the website's home page, three tabs signed in: For you, suggestions from the reader's library; Following, what the
+ * readers they follow have been reading; and Discover, suggestions that are the same for everyone. Signed out, it's just
+ * Discover. The reader's own shelves are in the Library tab. The open book at the top opens reading (`openReading`).
+ * While Year in Review is open, a banner points the reader to theirs (`openYearReview`, null until they have a username).
  */
 @Composable
-fun HomeScreen(signedIn: Boolean, openBook: (path: String) -> Unit, openReading: () -> Unit, openYearReview: (() -> Unit)?) {
+fun HomeScreen(
+    signedIn: Boolean,
+    openBook: (path: String) -> Unit,
+    openReader: (String) -> Unit,
+    openReading: () -> Unit,
+    openYearReview: (() -> Unit)?,
+) {
     val colors = Carrel.colors
     var chosen by rememberSaveable { mutableStateOf<HomeTab?>(null) }
     val library = rememberLoaded(if (signedIn) LIBRARY_PATH else null, LibrarySerializer).loaded
@@ -87,6 +93,7 @@ fun HomeScreen(signedIn: Boolean, openBook: (path: String) -> Unit, openReading:
         if (signedIn) Tabs(HomeTab.entries.map { it to it.label }, tab, { chosen = it }, Modifier.padding(top = 28.dp))
         when (tab) {
             HomeTab.ForYou -> ForYou(library, open) { chosen = HomeTab.Discover }
+            HomeTab.Following -> Following(openBook, openReader)
             HomeTab.Discover -> Discover(open)
         }
     }

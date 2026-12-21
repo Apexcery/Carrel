@@ -2896,6 +2896,20 @@ a.primary-button:hover {
   margin-top: 22px;
 }
 
+/* What followed readers have been reading (home page). */
+.feed {
+  max-width: 640px;
+  margin-top: 32px;
+}
+
+.feed-reader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--ink-soft);
+}
+
 
 
 .profile-year {

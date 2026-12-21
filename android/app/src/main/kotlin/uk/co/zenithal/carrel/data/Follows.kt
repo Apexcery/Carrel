@@ -33,6 +33,31 @@ enum class FollowListKind(val path: String, val title: String) {
     Following("following", "Following"),
 }
 
+/** What a followed reader did with a book, worded to go between their username and its title. */
+@Serializable
+enum class ActivityKind(val did: String) {
+    @SerialName("started") Started("started reading"),
+    @SerialName("finished") Finished("finished"),
+    @SerialName("did_not_finish") DidNotFinish("didn’t finish"),
+    @SerialName("reviewed") Reviewed("reviewed"),
+}
+
+/** Something a reader the signed-in reader follows did: `rating` for a book finished or reviewed, `review` for a review. */
+@Serializable
+data class FeedItem(
+    val id: Long,
+    val kind: ActivityKind,
+    val occurredAt: String,
+    val reader: ReaderSummary,
+    val book: LibraryBook,
+    val rating: Double?,
+    val review: Review?,
+)
+
+/** A page of the feed (GET /feed), latest first. `next` asks for the page after it, and is null on the last. */
+@Serializable
+data class Feed(val items: List<FeedItem>, val next: String?)
+
 /**
  * Following and unfollowing, and answering requests; each then saves fresh copies of what it changed, so the
  * profile, the lists, and the You tab's badge show it at once.

@@ -64,8 +64,8 @@ export function PrivacyPage() {
           <strong>Who you follow and who follows you</strong>, including follow requests waiting for an answer.
         </li>
         <li>
-          <strong>Your reading activity:</strong> when you start, finish, or stop reading a book in Carrel, for a feed
-          of what the readers you follow are reading. Books you import aren’t recorded.
+          <strong>Your reading activity:</strong> when you start, finish, stop reading, or review a book in Carrel. It’s
+          shown to your followers on their home page. Books and reviews you import aren’t recorded.
         </li>
         <li>
           <strong>Your imports:</strong> when you import a Goodreads or StoryGraph export, each book’s title, authors,
@@ -101,7 +101,8 @@ export function PrivacyPage() {
 
       <h2>Your reviews</h2>
       <p>
-        A review you write is shown with the book on your profile, to anyone who can see your profile. A review you keep
+        A review you write is shown with the book on your profile, to anyone who can see your profile, and to your
+        followers on their home page. A review you keep
         private is only ever shown to you, even when your profile is public. Reviews you import from Goodreads or
         StoryGraph arrive public, as they were there; you can make any of them private. Other readers’ reviews never
         appear on book pages.

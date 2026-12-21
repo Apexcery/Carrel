@@ -330,6 +330,27 @@ export interface OwnFollows {
   requests: (ReaderSummary & { requestedAt: string })[]
 }
 
+export type ActivityKind = 'started' | 'finished' | 'did_not_finish' | 'reviewed'
+
+/** Something a reader the signed-in reader follows did with a book. */
+export interface FeedItem {
+  id: number
+  kind: ActivityKind
+  occurredAt: string
+  reader: ReaderSummary
+  book: LibraryItem['book']
+  /** As it is now, for a book finished or reviewed. */
+  rating: number | null
+  /** For a review only. */
+  review: Review | null
+}
+
+/** A page of the feed, latest first; next asks for the page after it, and is null on the last. */
+export interface Feed {
+  items: FeedItem[]
+  next: string | null
+}
+
 export interface UsernameAvailability {
   available: boolean
   reason: string | null

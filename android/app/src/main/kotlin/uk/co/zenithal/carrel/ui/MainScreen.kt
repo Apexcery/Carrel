@@ -243,6 +243,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                 HomeScreen(
                     signedIn = profile != null,
                     openBook,
+                    openReader,
                     { nav.navigate(ReadingRoute(resume = true)) },
                     profile?.username?.let { username -> { nav.navigate(YearReviewRoute(username)) } },
                 )

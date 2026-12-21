@@ -4,6 +4,7 @@ import { useSession } from './auth'
 import type { FollowResult, OwnFollows } from './types'
 
 export const OWN_FOLLOWS_KEY = ['follows']
+export const FEED_KEY = ['feed']
 
 /**
  * The signed-in reader's follow counts and the requests waiting for them, for the header's badge and their own profile.
@@ -27,6 +28,8 @@ export function useFollow(username: string) {
   return useMutation({
     mutationFn: (follow: boolean) => (follow ? apiSend<FollowResult>('POST', path) : apiSend<null>('DELETE', path)),
     onSettled: () => {
+      // Dropped rather than refreshed, so someone just unfollowed doesn't show for a moment.
+      queryClient.removeQueries({ queryKey: FEED_KEY })
       void queryClient.invalidateQueries({ queryKey: ['readers', username.toLowerCase()] })
       void queryClient.invalidateQueries({ queryKey: OWN_FOLLOWS_KEY })
       void queryClient.invalidateQueries({ queryKey: ['follow-list'] })
