@@ -46,6 +46,8 @@ on conflict (hardcover_id) do update set bio_suppressed = true;
 
 Pages are cached for up to 12 hours, but the flags are checked on every request, so they take effect straight away. Hardcover sometimes merges duplicate authors; the flag belongs on the id the page's data gives as `hardcoverId` (from `/authors/hardcover/<id>` on the API), which is the merged record's.
 
+Link previews follow the same flags, but Cloudflare keeps each one for up to 10 minutes. Chat apps also keep their own copies of previews they've already shown, which Carrel can't clear.
+
 A profile picture is the reader's own upload, so it's removed outright. Find its file by the username in the profile's address (`/@username`):
 
 ```sql

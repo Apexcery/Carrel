@@ -42,6 +42,19 @@ npm install
 npm run dev
 ```
 
+## Link previews
+
+When a chat app or social site fetches a link, a small Cloudflare script (`web/worker/index.ts`) fills in the page's preview tags from the API's `/previews` endpoints. Modern browsers opening a page skip the script and get the static page. The Vite dev server doesn't run it, so try it with Wrangler, pointed at the local API (without `--var`, it asks production's):
+
+```bash
+cd web
+npm run build
+npx wrangler dev --port 8789 --var API_URL:http://localhost:5155
+curl http://localhost:8789/books/1
+```
+
+Delete `web/.wrangler/` afterwards. The picture for links without their own is `web/public/link-preview.png` (1200×630).
+
 ## Android app
 
 Two builds install side by side:
