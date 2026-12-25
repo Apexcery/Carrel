@@ -38,6 +38,26 @@ public static partial class TitleMatcher
         });
     }
 
+    /// <summary>
+    /// Whether a search is a book's title plus its author, in any order: "circe madeline miller", "miller circe", or
+    /// "circe by madeline miller". Every word has to be in one or the other, and at least one only in the author.
+    /// </summary>
+    public static bool NamesTitleAndAuthor(string query, HardcoverSearchDocument hit)
+    {
+        var words = Normalize(query).Split(' ');
+        var authors = hit.AuthorNames ?? [];
+        var authorWords = authors.SelectMany(a => Normalize(a).Split(' ')).ToHashSet();
+        // "The Hobbit, or There and Back Again" has "The Hobbit" as an alternative title.
+        var titles = TitleVariants(hit.Title).Concat((hit.AlternativeTitles ?? []).Select(Normalize).Where(t => t.Length > 0));
+        return titles.Select(t => t.Split(' ')).Any(title =>
+        {
+            var rest = words.Except(title).Where(w => w != "by").ToArray();
+            return rest.Length > 0 && title.All(words.Contains)
+                   // "jrr tolkien" is "j r r tolkien" word by word, so the whole name is compared too.
+                   && (rest.All(authorWords.Contains) || authors.Any(a => NameKey(a) == string.Concat(rest)));
+        });
+    }
+
     /// <summary>The whole title, and the parts either side of its first colon ("Mistborn: Secret History").</summary>
     private static HashSet<string> TitleVariants(string title)
     {

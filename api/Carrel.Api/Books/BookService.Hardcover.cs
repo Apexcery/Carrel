@@ -1,5 +1,6 @@
 using System.Globalization;
 using Carrel.Api.Data;
+using Carrel.Api.Imports;
 using Microsoft.EntityFrameworkCore;
 
 namespace Carrel.Api.Books;
@@ -17,12 +18,27 @@ public partial class BookService
             var results = await hardcover.SearchBooksAsync(query, page, SearchPageSize, ct);
             return results.Found == 0
                 ? null
-                : new BookSearchResponse(results.Found, results.Hits.Select(h => ToSearchResult(h.Document)).ToArray());
+                : new BookSearchResponse(results.Found, PromoteNamedBook(query, results.Hits).Select(h => ToSearchResult(h.Document)).ToArray());
         }
         catch (BookSourceUnavailableException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Hardcover ranks titles holding every search word first, so "circe madeline miller" put study guides above the
+    /// book itself. When the search names a title and its author, the most-read such book moves to the top of the page
+    /// if it has more readers than the first result. Only the order within a page changes, so paging stays right.
+    /// </summary>
+    private static IEnumerable<HardcoverSearchHit> PromoteNamedBook(string query, HardcoverSearchHit[] hits)
+    {
+        var named = hits
+            .Where(h => TitleMatcher.NamesTitleAndAuthor(query, h.Document))
+            .MaxBy(h => h.Document.UsersCount ?? 0);
+        return named is null || (named.Document.UsersCount ?? 0) <= (hits[0].Document.UsersCount ?? 0)
+            ? hits
+            : hits.Where(h => h != named).Prepend(named);
     }
 
     private async Task<int?> TryFindHardcoverIdByIsbnAsync(IReadOnlyCollection<string> isbns, CancellationToken ct)
