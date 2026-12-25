@@ -88,7 +88,7 @@ function BookView({ book }: { book: BookDetail }) {
         {signedIn ? (
           <>
             <LibraryPanel book={book} />
-            <BookReadingSessions bookId={book.id} />
+            <BookReadingSessions key={book.id} bookId={book.id} />
           </>
         ) : (
           <SignInPrompt title="Add to your library" panel>Sign in to shelve this book, rate it, and track your progress.</SignInPrompt>

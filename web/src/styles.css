@@ -2286,7 +2286,7 @@ a.primary-button:hover {
 
 .session-list {
   list-style: none;
-  margin: 0;
+  margin: 12px 0 0;
   padding: 0;
   color: var(--ink-soft);
 }
