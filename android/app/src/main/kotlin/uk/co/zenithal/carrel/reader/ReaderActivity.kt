@@ -119,7 +119,9 @@ import java.util.Date
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import org.json.JSONException
 import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
@@ -140,8 +142,10 @@ import uk.co.zenithal.carrel.data.ApiException
 import uk.co.zenithal.carrel.data.Bookmarks
 import uk.co.zenithal.carrel.data.Download
 import uk.co.zenithal.carrel.data.LibraryException
+import uk.co.zenithal.carrel.data.PROFILE_PATH
 import uk.co.zenithal.carrel.data.PhoneBook
 import uk.co.zenithal.carrel.data.PhoneBookException
+import uk.co.zenithal.carrel.data.Profile
 import uk.co.zenithal.carrel.data.SavedBookmark
 import uk.co.zenithal.carrel.edgeToEdge
 import uk.co.zenithal.carrel.ui.components.FormMessage
@@ -166,7 +170,14 @@ import uk.co.zenithal.carrel.ui.library.FieldLabel
  * what reading it does to the library (null when it's not linked to a book in Carrel, or no one is signed in).
  * `locator` is where it opens, then where the reader is, so the page comes back when the screen rotates.
  */
-class OpenBook(val book: PhoneBook, val publication: Publication, val progress: ReadingProgress?, var locator: Locator?) {
+class OpenBook(
+    val book: PhoneBook,
+    val publication: Publication,
+    val progress: ReadingProgress?,
+    /** Times the reading, for a book with `progress`. */
+    val sessions: SessionRecorder?,
+    var locator: Locator?,
+) {
     /** A newer version of the book, downloaded while it's read, to reload into. */
     val newer = MutableStateFlow<PhoneBook?>(null)
     /** The copy the newer version replaced, deleted once the book closes (the reader still has it open). */
@@ -189,8 +200,9 @@ class OpenBook(val book: PhoneBook, val publication: Publication, val progress: 
  */
 suspend fun openReader(context: Context, container: AppContainer, book: PhoneBook) {
     val publication = container.phoneBooks.open(book)
-    val signedIn = container.session.state.value is Session.SignedIn
-    val progress = book.bookId?.takeIf { signedIn }?.let { ReadingProgress(container, it) }
+    val reader = container.session.state.value as? Session.SignedIn
+    val progress = book.bookId?.takeIf { reader != null }?.let { ReadingProgress(container, it) }
+    val sessions = if (reader != null && book.bookId != null) SessionRecorder.open(container, reader.userId, book.bookId) else null
     val saved = book.locator?.let { Locator.fromJSON(JSONObject(it)) }
     val start = when {
         saved == null -> progress?.startingPercent()?.let { publication.locateProgression(it / 100) }
@@ -199,11 +211,15 @@ suspend fun openReader(context: Context, container: AppContainer, book: PhoneBoo
         else -> book.progression?.let { publication.locateProgression(it) }
     }
     closeOpenBook(container)
-    val open = OpenBook(book, publication, progress, start)
+    val open = OpenBook(book, publication, progress, sessions, start)
     container.openBook = open
     progress?.let {
         container.scope.launch {
             it.start()
+            // Only books being read, as with progress; one finished while it's open still counts to the end. The API checks
+            // the setting too, in case it's been turned off elsewhere.
+            val on = container.store.saved(PROFILE_PATH, Profile.serializer()).first()?.recordsSessions != false
+            if (it.tracking && on) sessions?.record()
             // They're kept with the book in the library, which starting adds it to.
             container.bookmarks.sync(book)
         }
@@ -325,6 +341,14 @@ class ReaderActivity : FragmentActivity() {
             configuration = EpubNavigatorFragment.Configuration(readiumCssRsProperties = layoutFor(columns)).apply { addReaderFonts() },
         )
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(SESSION_EVERY_MS)
+                    open.sessions?.tick()
+                }
+            }
+        }
         setContent {
             val theme by container.appearance.theme.collectAsState()
             val chosenAccent by container.appearance.accent.collectAsState()
@@ -361,9 +385,16 @@ class ReaderActivity : FragmentActivity() {
         if (open != null && prefs.look.pages.columns(newConfig.screenWidthDp >= TWO_PAGES_WIDTH) != columns) reopen()
     }
 
+    override fun onStart() {
+        super.onStart()
+        open?.sessions?.resume()
+    }
+
     override fun onStop() {
         super.onStop()
         val open = open ?: return
+        // Opening again, the new screen has started already, and the clock runs on.
+        if (!reopening) open.sessions?.pause()
         val progress = open.progress ?: return
         val locator = open.locator
         container.scope.launch {
@@ -395,11 +426,14 @@ class ReaderActivity : FragmentActivity() {
     private fun reload(book: PhoneBook) {
         lifecycleScope.launch {
             val latest = container.phoneBooks.get(book.id) ?: return@launch
+            // The newer version carries on the same session.
+            open?.sessions?.pause()
             try {
                 openReader(this@ReaderActivity, container, latest)
                 finish()
             } catch (_: PhoneBookException) {
                 // Carries on with the version that's open.
+                open?.sessions?.resume()
             }
         }
     }
@@ -541,6 +575,7 @@ private fun ReaderScreen(
                 speed.arrived(progression, positions, forward)
                 secondsPerPosition = speed.estimate
             }
+            if (progression != null && keepPlace == null) open.sessions?.arrived(progression, forward)
             container.phoneBooks.savePosition(open.book.id, current.toJSON().toString(), progression)
             if (open.progress?.moved(progression) == true) container.scope.launch { open.progress.save() }
             // A copy never read here starts from its first page shown.
@@ -1319,3 +1354,6 @@ private const val GO_SETTLE_MS = 500L
 private const val REFLOW_MS = 300L
 /** How long after a page turn the place is sent to Carrel. */
 private const val SEND_AFTER_MS = 2_000L
+
+/** How often the time read is saved while a book is open. */
+private const val SESSION_EVERY_MS = 60_000L

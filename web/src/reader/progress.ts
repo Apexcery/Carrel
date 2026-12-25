@@ -31,7 +31,7 @@ export class ReadingProgress {
   private readonly bookId: number
   private entry: LibraryEntry | null = null
   /** Only books being read save progress; a finished or abandoned one being looked at again doesn't. */
-  private tracking = false
+  tracking = false
   /** Where the book opened: nothing saves until the reader moves from it, so opening a new copy can't reset progress. */
   private openedAt: number | null = null
   private percent: number | null = null

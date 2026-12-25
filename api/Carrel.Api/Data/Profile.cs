@@ -15,6 +15,9 @@ public class Profile
     /// <summary>The profile picture's path in Supabase Storage's avatars bucket; null for none.</summary>
     public string? AvatarPath { get; set; }
 
+    /// <summary>Whether time spent in the eReader is recorded (<see cref="ReadingSession"/>), which only the reader sees.</summary>
+    public bool RecordsSessions { get; set; } = true;
+
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

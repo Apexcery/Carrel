@@ -262,6 +262,8 @@ export interface Profile {
   avatarUrl: string | null
   /** Every year's goal the reader has set, oldest first. */
   goals: ReadingGoal[]
+  /** Whether time spent in the eReader is recorded. Missing from a profile saved in this browser before it was. */
+  recordsSessions?: boolean
 }
 
 /**

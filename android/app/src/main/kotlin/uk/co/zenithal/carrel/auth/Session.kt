@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import uk.co.zenithal.carrel.data.ApiClient
 import uk.co.zenithal.carrel.data.Bookmarks
 import uk.co.zenithal.carrel.data.Outbox
+import uk.co.zenithal.carrel.data.Sessions
 import uk.co.zenithal.carrel.data.Store
 
 sealed interface Session {
@@ -28,11 +29,19 @@ sealed interface Session {
 }
 
 /**
- * The reader's session, kept from Supabase Auth. Saved API data, bookmarks, and library changes still waiting to be sent, are
- * cleared whenever the reader changes, including signing out. Whose data it is is kept on the device, so opening the
- * app again doesn't count as a change.
+ * The reader's session, kept from Supabase Auth. Saved API data, bookmarks, and library changes and reading sessions still
+ * waiting to be sent, are cleared whenever the reader changes, including signing out. Whose data it is is kept on the device,
+ * so opening the app again doesn't count as a change.
  */
-class SessionWatcher(supabase: SupabaseClient, store: Store, outbox: Outbox, bookmarks: Bookmarks, private val prefs: SharedPreferences, scope: CoroutineScope) {
+class SessionWatcher(
+    supabase: SupabaseClient,
+    store: Store,
+    outbox: Outbox,
+    bookmarks: Bookmarks,
+    sessions: Sessions,
+    private val prefs: SharedPreferences,
+    scope: CoroutineScope,
+) {
     val state: StateFlow<Session> = supabase.auth.sessionStatus
         .map { status ->
             when (status) {
@@ -54,6 +63,7 @@ class SessionWatcher(supabase: SupabaseClient, store: Store, outbox: Outbox, boo
                 store.clear()
                 outbox.clear()
                 bookmarks.clear()
+                sessions.clear()
                 prefs.edit { putString(SAVED_DATA_OWNER, next) }
             }
         }

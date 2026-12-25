@@ -23,11 +23,13 @@ import {
   saveBrowserBookPlace,
   type BrowserBook,
 } from '../browserBooks'
+import { apiGet } from '../api'
 import { downloadBook, library } from '../libraries'
 import { EpubError } from '../epub'
 import { formatLongDate } from '../format'
 import { supabase } from '../supabase'
 import { getAccent, getTheme, setAccent, setTheme } from '../theme'
+import type { Profile } from '../types'
 import { bookmarkWords, isOnPage, pagePlace, readPlace, savedHref } from './bookmarkPlace'
 import { Bookmarks, type Bookmark } from './bookmarks'
 import {
@@ -74,9 +76,12 @@ import { chapterPlace, firstWordsShown, measureFile, pagesText, screenIsBlank, s
 import { isNewerElsewhere, readPercent, ReadingProgress, SAME_PLACE, type ReadingPosition } from './progress'
 import { animateTurn, PAGE_TURN_LABELS, prepareBackSoon, storedPageTurn, storePageTurn, whenTurned, type PageTurn } from './pageTurn'
 import { openPublication, type ContentsLink } from './publication'
+import { ReadingSessions, sendSavedSessions } from './sessions'
 
 /** How long after a page turn the place is sent to Carrel. */
 const SEND_AFTER_MS = 2000
+/** How often the time read is saved and sent while a book is open. */
+const SESSION_EVERY_MS = 60_000
 /** How long the first page is given to settle before going to a place saved on another device. */
 const GO_SETTLE_MS = 500
 
@@ -110,6 +115,7 @@ interface OpenBook {
 /** What reading has done so far, kept outside React's state since Readium's listeners read it. */
 interface ReadingState {
   progress: ReadingProgress | null
+  sessions: ReadingSessions | null
   /** Where the book opened, to tell whether the reader has started reading yet. */
   openedProgression: number | null
   startedAt: number | null
@@ -171,7 +177,7 @@ function Reader({ book }: { book: BrowserBook }) {
   const [newer, setNewer] = useState(false)
   /** The bar of controls and the footer, hidden by clicking the middle of the page (and shown again the same way). */
   const [barsHidden, setBarsHidden] = useState(false)
-  const state = useRef<ReadingState>({ progress: null, openedProgression: null, startedAt: null, moved: false, sending: null, settling: true, keep: null })
+  const state = useRef<ReadingState>({ progress: null, sessions: null, openedProgression: null, startedAt: null, moved: false, sending: null, settling: true, keep: null })
   /** Goes to a place saved on another device, or a bookmark. */
   const goTo = useRef<(position: Pick<ReadingPosition, 'locator' | 'progression'>) => void>(() => {})
   const [bookmarks] = useState(() => new Bookmarks(book))
@@ -233,6 +239,7 @@ function Reader({ book }: { book: BrowserBook }) {
         speed.arrived(progression, positions.length, forward)
         const estimate = speed.estimate
         startTransition(() => setSpeed(estimate))
+        if (!restyled) s.sessions?.arrived(progression, forward)
       }
       saveBrowserBookPlace(book.id, json, progression ?? null)
       if (s.progress?.moved(progression)) void s.progress.save()
@@ -259,10 +266,20 @@ function Reader({ book }: { book: BrowserBook }) {
       if (cancelled) return
       const progress = data.session && book.bookId !== null ? new ReadingProgress(book.bookId) : null
       state.current.progress = progress
+      const sessions = data.session && book.bookId !== null ? new ReadingSessions(data.session.user.id, book.bookId) : null
+      state.current.sessions = sessions
+      if (data.session) void sendSavedSessions(data.session.user.id)
       // Where a copy never opened here starts depends on the library, so that waits; otherwise it carries on alongside.
       const starting = progress?.start()
       // They're kept with the book in the library, which starting adds it to.
       if (book.bookId !== null) void starting?.then(() => (cancelled ? undefined : bookmarks.connect(book.bookId!)))
+      // Only books being read, as with progress; one finished while it's open still counts to the end.
+      void starting?.then(async () => {
+        if (!progress?.tracking) return
+        // The API checks the setting too, in case this can't be reached, or it's turned off later.
+        const profile = await apiGet<Profile>('/profile').catch(() => null)
+        if (profile?.recordsSessions !== false) sessions?.record()
+      })
       if (book.locator === null) await starting
 
       // Read into memory whole, so the copy can be replaced (and its old file deleted) while it's open.
@@ -462,13 +479,23 @@ function Reader({ book }: { book: BrowserBook }) {
     return () => window.removeEventListener('keydown', keydown)
   }, [open])
 
-  // Leaving the tab (or closing it) saves progress and sends the place straight away.
+  // Leaving the tab (or closing it) stops the clock, saves progress, and sends the place straight away.
   useEffect(() => {
-    const hidden = () => {
-      if (document.visibilityState === 'hidden') void flush()
+    const changed = () => {
+      const { sessions } = state.current
+      if (document.visibilityState === 'hidden') {
+        void sessions?.pause()
+        void flush()
+      } else {
+        sessions?.resume()
+      }
     }
-    document.addEventListener('visibilitychange', hidden)
-    return () => document.removeEventListener('visibilitychange', hidden)
+    document.addEventListener('visibilitychange', changed)
+    const timer = window.setInterval(() => state.current.sessions?.tick(), SESSION_EVERY_MS)
+    return () => {
+      document.removeEventListener('visibilitychange', changed)
+      window.clearInterval(timer)
+    }
   }, [])
 
   async function flush() {
@@ -484,11 +511,13 @@ function Reader({ book }: { book: BrowserBook }) {
   async function close() {
     await flush()
     if (await state.current.progress?.atEnd()) setAskingRead(true)
-    else leave()
+    else await leave()
   }
 
   /** Back to where the reader came from in Carrel, or their books in this browser; a finished book opens its page. */
-  function leave(finished = false) {
+  async function leave(finished = false) {
+    // Sent before going, as the page may not get to finish it afterwards.
+    await state.current.sessions?.pause()
     if (finished && book.bookId !== null) {
       window.location.assign(`/books/${book.bookId}`)
     } else if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) {

@@ -15,6 +15,8 @@ data class Profile(
     val avatarUrl: String?,
     /** Every year's goal the reader has set, oldest first. */
     val goals: List<ReadingGoal>,
+    /** Whether time spent in the eReader is recorded. The default is for a copy saved before this came. */
+    val recordsSessions: Boolean = true,
 )
 
 @Serializable
@@ -45,7 +47,7 @@ data class Reader(
 data class UsernameAvailability(val available: Boolean, val reason: String?)
 
 @Serializable
-data class SaveProfileRequest(val username: String, val isPublic: Boolean? = null)
+data class SaveProfileRequest(val username: String, val isPublic: Boolean? = null, val recordsSessions: Boolean? = null)
 
 @Serializable
 data class SaveGoalRequest(val books: Int)

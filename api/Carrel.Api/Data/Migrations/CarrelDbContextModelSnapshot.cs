@@ -886,6 +886,11 @@ namespace Carrel.Api.Data.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_public");
 
+                    b.Property<bool>("RecordsSessions")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("records_sessions");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -1008,6 +1013,55 @@ namespace Carrel.Api.Data.Migrations
                             t.HasCheckConstraint("ck_reading_positions_locator", "char_length(locator) <= 4000");
 
                             t.HasCheckConstraint("ck_reading_positions_progression", "progression between 0 and 1");
+                        });
+                });
+
+            modelBuilder.Entity("Carrel.Api.Data.ReadingSession", b =>
+                {
+                    b.Property<long>("LibraryEntryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("library_entry_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("EndProgression")
+                        .HasPrecision(7, 6)
+                        .HasColumnType("numeric(7,6)")
+                        .HasColumnName("end_progression");
+
+                    b.Property<DateTimeOffset>("LastReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_read_at");
+
+                    b.Property<int>("Seconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("seconds");
+
+                    b.Property<decimal>("StartProgression")
+                        .HasPrecision(7, 6)
+                        .HasColumnType("numeric(7,6)")
+                        .HasColumnName("start_progression");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<DateOnly>("StartedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("started_on");
+
+                    b.HasKey("LibraryEntryId", "Id")
+                        .HasName("pk_reading_sessions");
+
+                    b.ToTable("reading_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reading_sessions_progression", "start_progression between 0 and 1 and end_progression between 0 and 1");
+
+                            t.HasCheckConstraint("ck_reading_sessions_seconds", "seconds between 60 and 86400");
+
+                            t.HasCheckConstraint("ck_reading_sessions_times", "last_read_at >= started_at");
                         });
                 });
 
@@ -1264,6 +1318,18 @@ namespace Carrel.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_reading_positions_library_entries_library_entry_id");
+
+                    b.Navigation("LibraryEntry");
+                });
+
+            modelBuilder.Entity("Carrel.Api.Data.ReadingSession", b =>
+                {
+                    b.HasOne("Carrel.Api.Data.LibraryEntry", "LibraryEntry")
+                        .WithMany()
+                        .HasForeignKey("LibraryEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reading_sessions_library_entries_library_entry_id");
 
                     b.Navigation("LibraryEntry");
                 });
