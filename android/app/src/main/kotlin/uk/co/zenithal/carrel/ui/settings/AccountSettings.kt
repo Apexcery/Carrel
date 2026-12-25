@@ -44,6 +44,8 @@ import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.PROFILE_PATH
 import uk.co.zenithal.carrel.data.PasswordConfirmation
 import uk.co.zenithal.carrel.data.Profile
+import uk.co.zenithal.carrel.data.READING_DAYS_PATH
+import uk.co.zenithal.carrel.data.ReadingDaysSerializer
 import uk.co.zenithal.carrel.data.SHELVES_PATH
 import uk.co.zenithal.carrel.data.SaveProfileRequest
 import uk.co.zenithal.carrel.ui.auth.usernameStatus
@@ -362,7 +364,11 @@ private fun SessionsRow(profile: Profile) {
         )
         container.store.save(PROFILE_PATH, saved, Profile.serializer())
         // Turned off first, so nothing is recorded after they're deleted.
-        if (delete) container.api.delete("/library/sessions")
+        if (delete) {
+            container.api.delete("/library/sessions")
+            container.store.markStale()
+            container.store.save(READING_DAYS_PATH, emptyList(), ReadingDaysSerializer)
+        }
         if (!on) container.sessions.clear()
         deleted = delete
         editing = false
@@ -410,6 +416,7 @@ private fun DeleteLibraryRow() {
         container.store.markStale()
         container.store.save(LIBRARY_PATH, emptyList(), LibrarySerializer)
         container.store.save(SHELVES_PATH, emptyList(), CustomShelvesSerializer)
+        container.store.save(READING_DAYS_PATH, emptyList(), ReadingDaysSerializer)
         container.bookmarks.clear()
         container.sessions.clear()
         deleted = true

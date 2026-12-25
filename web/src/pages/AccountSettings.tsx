@@ -11,6 +11,7 @@ import { passwordProblem } from '../passwords'
 import { cropPicture } from '../pictures'
 import { PROFILE_KEY, useProfile } from '../profile'
 import { keepOnlySessionsOf } from '../reader/sessions'
+import { SESSIONS_KEY } from '../readingTime'
 import { clearRecentSearches } from '../recentSearches'
 import { profilePath } from '../shelves'
 import { supabase } from '../supabase'
@@ -354,7 +355,10 @@ function SessionsRow() {
       const saved = await apiSend<Profile>('PUT', '/profile', { username: profile!.username, recordsSessions: on })
       queryClient.setQueryData(PROFILE_KEY, saved)
       // Turned off first, so nothing is recorded after they're deleted.
-      if (remove) await apiSend<void>('DELETE', '/library/sessions')
+      if (remove) {
+        await apiSend<void>('DELETE', '/library/sessions')
+        queryClient.invalidateQueries({ queryKey: SESSIONS_KEY })
+      }
       if (!on) keepOnlySessionsOf(null)
       return remove
     },

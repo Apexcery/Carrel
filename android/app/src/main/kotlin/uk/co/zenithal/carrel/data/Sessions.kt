@@ -109,10 +109,11 @@ class Sessions(private val dao: SavedSessionDao, private val currentUser: () -> 
 
     suspend fun clear() = lock.withLock { dao.clear() }
 
-    /** Sends the sessions waiting. True when they've all gone (or been dropped); false to try again later. */
-    suspend fun send(api: ApiClient): Boolean {
+    /** Sends the sessions waiting, then fetches what's shown of them. True when they've all gone (or been dropped); false to try again later. */
+    suspend fun send(api: ApiClient, store: Store): Boolean {
         val userId = currentUser() ?: return false
         dao.all().filter { it.userId != userId }.forEach { dao.delete(it.id) }
+        val sentBooks = mutableSetOf<Long>()
         for (session in sessionsToSend(dao.all())) {
             try {
                 api.send(
@@ -130,6 +131,7 @@ class Sessions(private val dao: SavedSessionDao, private val currentUser: () -> 
                 )
                 // It may have gone on since: what's been read after this goes next time.
                 dao.sent(session.id, session.readMs)
+                sentBooks += session.bookId
             } catch (e: ApiException) {
                 // Turned away for good: sessions are turned off (409), or the book's gone from the library (404).
                 if (e.status !in setOf(400, 404, 409)) return false
@@ -137,6 +139,15 @@ class Sessions(private val dao: SavedSessionDao, private val currentUser: () -> 
             }
         }
         sessionsDoneWith(dao.all(), System.currentTimeMillis()).forEach { dao.delete(it.id) }
+        if (sentBooks.isNotEmpty()) refresh(api, store, sentBooks)
         return true
+    }
+
+    /** Saves fresh copies of the time read, so a book's page and the profile show it at once. */
+    private suspend fun refresh(api: ApiClient, store: Store, books: Set<Long>) = try {
+        store.save(READING_DAYS_PATH, api.get(READING_DAYS_PATH, ReadingDaysSerializer), ReadingDaysSerializer)
+        for (book in books) store.save(bookSessionsPath(book), api.get(bookSessionsPath(book), BookSessions.serializer()), BookSessions.serializer())
+    } catch (_: ApiException) {
+        // They're fetched the next time they're shown.
     }
 }

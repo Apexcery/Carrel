@@ -244,7 +244,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (!container.outbox.send(container.api, container.store)) return Result.retry()
         // Neither holds up the other.
         val bookmarksSent = container.bookmarks.send()
-        val sessionsSent = container.sessions.send(container.api)
+        val sessionsSent = container.sessions.send(container.api, container.store)
         return if (bookmarksSent && sessionsSent) Result.success() else Result.retry()
     }
 }

@@ -10,6 +10,7 @@ import { GenreLinks } from '../components/GenreLinks'
 import { HardcoverRating } from '../components/HardcoverRating'
 import { LibraryPanel } from '../components/LibraryPanel'
 import { ReadInBrowser } from '../components/ReadInBrowser'
+import { BookReadingSessions } from '../components/ReadingSessions'
 import { SignInPrompt } from '../components/SignInPrompt'
 import { SuggestionShelf, useOwnedHardcoverIds } from '../components/SuggestionShelf'
 import { displaySubtitle, formatDate, formatDuration, otherCredits, seriesPosition } from '../format'
@@ -85,7 +86,10 @@ function BookView({ book }: { book: BookDetail }) {
         <ReadInBrowser bookId={book.id} />
 
         {signedIn ? (
-          <LibraryPanel book={book} />
+          <>
+            <LibraryPanel book={book} />
+            <BookReadingSessions bookId={book.id} />
+          </>
         ) : (
           <SignInPrompt title="Add to your library" panel>Sign in to shelve this book, rate it, and track your progress.</SignInPrompt>
         )}

@@ -2245,8 +2245,9 @@ a.primary-button:hover {
   margin-bottom: 4px;
 }
 
-/* The reader's year so far, below their shelves (YearInBooks). */
-.year-in-books {
+/* The reader's year so far, below their shelves (YearInBooks), and their time in the eReader (ReadingSessions). */
+.year-in-books,
+.time-read {
   margin-top: 36px;
 }
 
@@ -2276,6 +2277,26 @@ a.primary-button:hover {
   font-family: var(--font-display);
   font-size: var(--text-heading);
   line-height: 1.2;
+}
+
+/* A book's latest reading sessions: the date, how long, and how far it got. */
+.reading-sessions {
+  margin-bottom: 30px;
+}
+
+.session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-soft);
+}
+
+.session-list li {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--rule);
 }
 
 .year-months {

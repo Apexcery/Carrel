@@ -8,9 +8,18 @@ namespace Carrel.Api.Library;
 public record SaveSessionRequest(DateTimeOffset StartedAt, DateOnly StartedOn, DateTimeOffset LastReadAt, int Seconds,
     decimal StartProgression, decimal EndProgression);
 
+public record SessionDto(DateOnly StartedOn, int Seconds, decimal StartProgression, decimal EndProgression);
+
+/// <summary>Time read in one book: all its sessions counted and added up, and the latest few, newest first.</summary>
+public record BookSessionsDto(int Count, long Seconds, SessionDto[] Latest);
+
+public record ReadingDayDto(DateOnly Date, long Seconds);
+
 /// <summary>Time spent reading in the eReader, which only the reader sees.</summary>
 public static class ReadingSessionEndpoints
 {
+    private const int LatestSessions = 5;
+
     public static void MapReadingSessionEndpoints(this IEndpointRouteBuilder app)
     {
         // The website and app send a session as it goes on, and again if they can't tell whether it arrived, so the same
@@ -45,6 +54,27 @@ public static class ReadingSessionEndpoints
                     seconds = greatest(s.seconds, excluded.seconds)
                 """, ct);
             return saved > 0 ? Results.NoContent() : Results.NotFound();
+        });
+
+        // None, rather than not found, for a book that isn't in the library: the book's page asks either way.
+        app.MapGet("/library/books/{bookId:long}/sessions", async (long bookId, ClaimsPrincipal user, CarrelDbContext db, CancellationToken ct) =>
+        {
+            var userId = UserId(user);
+            var sessions = db.ReadingSessions.Where(s => s.LibraryEntry.UserId == userId && s.LibraryEntry.BookId == bookId);
+            var total = await sessions.GroupBy(_ => 1).Select(g => new { Count = g.Count(), Seconds = g.Sum(s => (long)s.Seconds) }).FirstOrDefaultAsync(ct);
+            var latest = await sessions.OrderByDescending(s => s.StartedAt).Take(LatestSessions)
+                .Select(s => new SessionDto(s.StartedOn, s.Seconds, s.StartProgression, s.EndProgression)).ToArrayAsync(ct);
+            return new BookSessionsDto(total?.Count ?? 0, total?.Seconds ?? 0, latest);
+        });
+
+        // Every day with any reading, oldest first. The website and app work out this week and the streaks from it, as
+        // they depend on the date where the reader is.
+        app.MapGet("/library/sessions/days", async (ClaimsPrincipal user, CarrelDbContext db, CancellationToken ct) =>
+        {
+            var userId = UserId(user);
+            return await db.ReadingSessions.Where(s => s.LibraryEntry.UserId == userId)
+                .GroupBy(s => s.StartedOn).OrderBy(g => g.Key)
+                .Select(g => new ReadingDayDto(g.Key, g.Sum(s => (long)s.Seconds))).ToArrayAsync(ct);
         });
 
         app.MapDelete("/library/sessions", async (ClaimsPrincipal user, CarrelDbContext db, CancellationToken ct) =>
