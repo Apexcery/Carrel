@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGetOrNull, apiSend } from '../api'
 import { formatDuration, localToday } from '../format'
+import { SESSIONS_KEY } from '../readingTime'
 import type { BookDetail, Edition, LibraryEntry, ProgressUnit, ReadingStatus, Review, SaveEntryRequest } from '../types'
 import { EditionPicker } from './EditionPicker'
 import { ErrorNotice } from './ErrorNotice'
@@ -58,6 +59,8 @@ export function LibraryPanel({ book }: { book: BookDetail }) {
     onSuccess: () => {
       setEditing(false)
       stored(null)
+      // They went with it.
+      queryClient.invalidateQueries({ queryKey: SESSIONS_KEY })
     },
   })
 

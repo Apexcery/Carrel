@@ -231,14 +231,21 @@ fun replacing(earlier: SaveEntryRequest, later: SaveEntryRequest): SaveEntryRequ
         null
     }
 
-/** Sends the waiting library changes (see Outbox), then bookmarks, as they may be in a book just added, run by WorkManager once there's a signal. */
+/**
+ * Sends the waiting library changes (see Outbox), then bookmarks and reading sessions, as they may be in a book just added,
+ * run by WorkManager once there's a signal.
+ */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CarrelApp).container
         // The saved session loads after the app starts; until it has, there's no token to send changes with.
         val session = container.session.state.first { it != Session.Loading }
         if (session !is Session.SignedIn) return Result.success()
-        return if (container.outbox.send(container.api, container.store) && container.bookmarks.send()) Result.success() else Result.retry()
+        if (!container.outbox.send(container.api, container.store)) return Result.retry()
+        // Neither holds up the other.
+        val bookmarksSent = container.bookmarks.send()
+        val sessionsSent = container.sessions.send(container.api, container.store)
+        return if (bookmarksSent && sessionsSent) Result.success() else Result.retry()
     }
 }
 

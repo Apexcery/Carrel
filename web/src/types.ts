@@ -262,6 +262,8 @@ export interface Profile {
   avatarUrl: string | null
   /** Every year's goal the reader has set, oldest first. */
   goals: ReadingGoal[]
+  /** Whether time spent in the eReader is recorded. Missing from a profile saved in this browser before it was. */
+  recordsSessions?: boolean
 }
 
 /**
@@ -394,4 +396,25 @@ export interface ImportReviewItem {
     seriesName: string | null
     seriesPosition: number | null
   } | null
+}
+
+/** A sitting with a book in the eReader; the date is where the reader was, and the progressions from 0 to 1. */
+export interface BookSession {
+  startedOn: string
+  seconds: number
+  startProgression: number
+  endProgression: number
+}
+
+/** Time read in a book (GET /library/books/{id}/sessions): all its sessions, and the latest few, newest first. */
+export interface BookSessions {
+  count: number
+  seconds: number
+  latest: BookSession[]
+}
+
+/** A day with some reading in the eReader (GET /library/sessions/days). */
+export interface ReadingDay {
+  date: string
+  seconds: number
 }

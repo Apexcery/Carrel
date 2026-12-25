@@ -10,6 +10,8 @@ import { usePageTitle } from '../pageTitle'
 import { passwordProblem } from '../passwords'
 import { cropPicture } from '../pictures'
 import { PROFILE_KEY, useProfile } from '../profile'
+import { keepOnlySessionsOf } from '../reader/sessions'
+import { SESSIONS_KEY } from '../readingTime'
 import { clearRecentSearches } from '../recentSearches'
 import { profilePath } from '../shelves'
 import { supabase } from '../supabase'
@@ -33,6 +35,7 @@ export function AccountSettings() {
         </h2>
         <div className="setting-rows">
           <ProfileRow />
+          <SessionsRow />
         </div>
       </section>
       {/* Set apart, so nobody reaches them while changing their details. */}
@@ -337,6 +340,76 @@ function ProfileRow() {
       }}
     >
       {null}
+    </SettingRow>
+  )
+}
+
+/** Whether time in the eReader is recorded. Turning it off asks what to do with the sessions recorded so far. */
+function SessionsRow() {
+  const queryClient = useQueryClient()
+  const profile = useProfile().data
+  const [editing, setEditing] = useState(false)
+  const [deleted, setDeleted] = useState(false)
+  const save = useMutation({
+    mutationFn: async ({ on, remove = false }: { on: boolean; remove?: boolean }) => {
+      const saved = await apiSend<Profile>('PUT', '/profile', { username: profile!.username, recordsSessions: on })
+      queryClient.setQueryData(PROFILE_KEY, saved)
+      // Turned off first, so nothing is recorded after they're deleted.
+      if (remove) {
+        await apiSend<void>('DELETE', '/library/sessions')
+        queryClient.invalidateQueries({ queryKey: SESSIONS_KEY })
+      }
+      if (!on) keepOnlySessionsOf(null)
+      return remove
+    },
+    onSuccess: (removed) => {
+      setDeleted(removed)
+      setEditing(false)
+    },
+  })
+  if (!profile?.username) {
+    return null
+  }
+  const on = profile.recordsSessions ?? true
+  return (
+    <SettingRow
+      label="Reading sessions"
+      value={on ? 'On: Carrel records when, and for how long, you read in its eReader. Only you can see it.' : 'Off: your time in the eReader isn’t recorded.'}
+      hint={save.error?.message ?? (deleted ? 'Your reading sessions have been deleted.' : undefined)}
+      action={save.isPending ? 'Saving…' : on ? 'Turn off' : 'Turn on'}
+      editing={editing}
+      onEdit={() => {
+        if (save.isPending) {
+          return
+        }
+        setDeleted(false)
+        save.reset()
+        if (on) {
+          setEditing(true)
+        } else {
+          save.mutate({ on: true })
+        }
+      }}
+    >
+      <div className="settings-form">
+        <p className="setting-warning">Do you want to keep the sessions recorded so far? Deleting them can’t be undone.</p>
+        {save.error && (
+          <p className="form-message error" role="alert">
+            {save.error.message}
+          </p>
+        )}
+        <div className="settings-actions">
+          <button type="button" className="primary-button" disabled={save.isPending} onClick={() => save.mutate({ on: false })}>
+            Turn off and keep them
+          </button>
+          <button type="button" className="link-button" disabled={save.isPending} onClick={() => save.mutate({ on: false, remove: true })}>
+            Turn off and delete them
+          </button>
+          <button type="button" className="link-button" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        </div>
+      </div>
     </SettingRow>
   )
 }

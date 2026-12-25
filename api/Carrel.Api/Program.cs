@@ -243,6 +243,7 @@ app.MapGet("/me", (ClaimsPrincipal user) => new
 
 app.MapBookEndpoints();
 app.MapLibraryEndpoints();
+app.MapReadingSessionEndpoints();
 app.MapCustomShelfEndpoints();
 app.MapProfileEndpoints();
 app.MapFollowEndpoints();

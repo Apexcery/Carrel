@@ -6,6 +6,7 @@ import { FollowButton, FollowCounts } from '../components/FollowButton'
 import { ImageViewer } from '../components/ImageViewer'
 import { CustomShelfTitle, ReadingStrip, ShelfStrip, ShelfTitle } from '../components/LibraryShelves'
 import { ReadingGoalPanel } from '../components/ReadingGoal'
+import { TimeRead } from '../components/ReadingSessions'
 import { ReviewCard } from '../components/Reviews'
 import { YearInBooks } from '../components/YearInBooks'
 import { YearReviewBanner } from '../components/YearReviewBanner'
@@ -145,6 +146,7 @@ export function ProfilePage() {
       <aside className="profile-year">
         <ReadingGoalPanel items={library} goals={reader.goals} username={reader.username} isOwn={isOwn} />
         <YearInBooks items={library} username={reader.username} isOwn={isOwn} />
+        {isOwn && <TimeRead />}
       </aside>
     </div>
   )

@@ -11,10 +11,10 @@ namespace Carrel.Api.Profiles;
 public record ReadingGoalDto(int Year, int Books);
 
 /// <summary>Goals are every year's the reader has set, oldest first. AvatarUrl is null without a picture.</summary>
-public record ProfileDto(string? Username, bool IsPublic, string? AvatarUrl, ReadingGoalDto[] Goals);
+public record ProfileDto(string? Username, bool IsPublic, string? AvatarUrl, ReadingGoalDto[] Goals, bool RecordsSessions);
 
-/// <summary>Leaving out IsPublic keeps the current setting (public, for a new profile).</summary>
-public record SaveProfileRequest(string Username, bool? IsPublic = null);
+/// <summary>Leaving out IsPublic or RecordsSessions keeps the current setting (public and on, for a new profile).</summary>
+public record SaveProfileRequest(string Username, bool? IsPublic = null, bool? RecordsSessions = null);
 
 public record SaveGoalRequest(int Books);
 
@@ -56,7 +56,7 @@ public static partial class ProfileEndpoints
             var userId = UserId(user);
             var profile = await db.Profiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId, ct);
             return new ProfileDto(profile?.Username, profile?.IsPublic ?? true, pictures.PublicUrl(profile?.AvatarPath),
-                await GoalsAsync(userId, db, ct));
+                await GoalsAsync(userId, db, ct), profile?.RecordsSessions ?? true);
         });
 
         profile.MapGet("/username-available", async (string username, ClaimsPrincipal user, CarrelDbContext db, CancellationToken ct) =>
@@ -78,7 +78,11 @@ public static partial class ProfileEndpoints
             var wentPublic = false;
             if (existing is null)
             {
-                existing = new Profile { UserId = userId, Username = username, IsPublic = request.IsPublic ?? true, CreatedAt = now, UpdatedAt = now };
+                existing = new Profile
+                {
+                    UserId = userId, Username = username, IsPublic = request.IsPublic ?? true,
+                    RecordsSessions = request.RecordsSessions ?? true, CreatedAt = now, UpdatedAt = now,
+                };
                 db.Profiles.Add(existing);
             }
             else
@@ -99,6 +103,7 @@ public static partial class ProfileEndpoints
                 }
                 wentPublic = !existing.IsPublic && request.IsPublic == true;
                 existing.IsPublic = request.IsPublic ?? existing.IsPublic;
+                existing.RecordsSessions = request.RecordsSessions ?? existing.RecordsSessions;
                 existing.UpdatedAt = now;
             }
 
@@ -118,7 +123,7 @@ public static partial class ProfileEndpoints
                     .ExecuteUpdateAsync(s => s.SetProperty(f => f.Approved, true), ct);
             }
             return Results.Ok(new ProfileDto(username, existing.IsPublic, pictures.PublicUrl(existing.AvatarPath),
-                await GoalsAsync(userId, db, ct)));
+                await GoalsAsync(userId, db, ct), existing.RecordsSessions));
         });
 
         // The picture is the request body: the website sends the square the reader cropped. It replaces any picture
@@ -149,7 +154,7 @@ public static partial class ProfileEndpoints
                         await DeleteOldPictureAsync(old, pictures, logger, ct);
                     }
                     return Results.Ok(new ProfileDto(existing.Username, existing.IsPublic, pictures.PublicUrl(existing.AvatarPath),
-                        await GoalsAsync(userId, db, ct)));
+                        await GoalsAsync(userId, db, ct), existing.RecordsSessions));
                 }
                 catch (ProfilePictureException e)
                 {
@@ -188,7 +193,7 @@ public static partial class ProfileEndpoints
                 existing.UpdatedAt = DateTimeOffset.UtcNow;
                 await db.SaveChangesAsync(ct);
             }
-            return Results.Ok(new ProfileDto(existing.Username, existing.IsPublic, null, await GoalsAsync(userId, db, ct)));
+            return Results.Ok(new ProfileDto(existing.Username, existing.IsPublic, null, await GoalsAsync(userId, db, ct), existing.RecordsSessions));
         });
 
         // Sets a year's goal, replacing any it had. Returns every goal, for the profile.

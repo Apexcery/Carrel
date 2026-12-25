@@ -60,6 +60,12 @@ export function PrivacyPage() {
           shown on your profile, and deleted when you remove the book from your library.
         </li>
         <li>
+          <strong>Your reading sessions</strong> in Carrel’s eReader, for books you’re reading: when each one started
+          and ended, how long you read for, and how far you got. They’re there to show you how much time you spend
+          reading. Only you can see them, even if your profile is public, and you can turn them off, and delete them, in
+          Settings, under Account.
+        </li>
+        <li>
           <strong>Your reading goals:</strong> how many books you mean to read each year, if you set a goal.
         </li>
         <li>
@@ -139,7 +145,10 @@ export function PrivacyPage() {
         </li>
         <li>
           online libraries you add, and their passwords if you choose to remember them (the website reaches a library
-          straight from your browser, never through Carrel); and
+          straight from your browser, never through Carrel);
+        </li>
+        <li>
+          your latest reading sessions, until they’ve been sent to Carrel. They’re cleared when you sign out; and
         </li>
         <li>
           a copy of what it last loaded from Carrel, such as your library and profile, so it opens quickly (and in the
@@ -151,8 +160,8 @@ export function PrivacyPage() {
       <h2>Why Carrel uses your information</h2>
       <ul>
         <li>
-          <strong>To provide the service you signed up for:</strong> your account, your library, your profile, and
-          following other readers. The
+          <strong>To provide the service you signed up for:</strong> your account, your library, your reading
+          sessions, your profile, and following other readers. The
           legal basis is
           performing our agreement with you.
         </li>
@@ -210,11 +219,12 @@ export function PrivacyPage() {
 
       <h2>How long it’s kept</h2>
       <p>
-        Your account, picture, library, reviews, bookmarks, own shelves, reading goals, follows, reading activity, and
-        imports are kept until you delete your account. Deleting it (in Settings, under Account) removes your account, username,
-        picture, library, reviews, bookmarks, own shelves, reading goals, follows, reading activity, and imports straight
-        away. Removing a book from your library deletes your review of it, its bookmarks, and its reading activity too. You can also remove
-        just your picture there at any time, or delete just your library, reviews, bookmarks, own shelves, reading activity, and
+        Your account, picture, library, reviews, bookmarks, own shelves, reading sessions, reading goals, follows, reading
+        activity, and imports are kept until you delete your account. Deleting it (in Settings, under Account) removes your
+        account, username, picture, library, reviews, bookmarks, own shelves, reading sessions, reading goals, follows,
+        reading activity, and imports straight away. Removing a book from your library deletes your review of it, its
+        bookmarks, its reading sessions, and its reading activity too. You can also remove just your picture there at any
+        time, or delete just your library, reviews, bookmarks, own shelves, reading sessions, reading activity, and
         imports (under Delete book data) and keep your account. Sign-in records end with each session, and logs are deleted
         automatically, after 30 days by default.
       </p>

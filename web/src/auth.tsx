@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
+import { keepOnlySessionsOf, sendSavedSessions } from './reader/sessions'
 import { saveQueries } from './savedQueries'
 import { supabase } from './supabase'
 
@@ -21,6 +22,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (nextId !== userId.current) {
         saving.current?.stop()
         queryClient.clear()
+        // Reading sessions the eReader's tab closed on too soon to send. Without a session, which can be for want of a
+        // connection, they're kept: only signing out (below) forgets them.
+        if (nextId) void sendSavedSessions(nextId)
         userId.current = nextId
         saving.current = saveQueries(queryClient, nextId)
       }
@@ -29,7 +33,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next)
     }
     supabase.auth.getSession().then(({ data }) => changed(data.session))
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => changed(session))
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') keepOnlySessionsOf(null)
+      void changed(session)
+    })
     return () => {
       data.subscription.unsubscribe()
       saving.current?.stop()
