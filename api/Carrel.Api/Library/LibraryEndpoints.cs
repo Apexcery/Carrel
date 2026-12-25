@@ -59,6 +59,20 @@ public static class LibraryEndpoints
                 ? Results.Ok(position)
                 : Results.NotFound()));
 
+        // Pages marked in the eReader. The device chooses each bookmark's id, so adding one again is harmless.
+        library.MapGet("/books/{bookId:long}/bookmarks", async (long bookId, ClaimsPrincipal user, BookmarkService service, CancellationToken ct) =>
+            await service.ListAsync(UserId(user), bookId, ct) is { } bookmarks ? Results.Ok(bookmarks) : Results.NotFound());
+
+        library.MapPut("/books/{bookId:long}/bookmarks/{id:guid}", (long bookId, Guid id, SaveBookmarkRequest request, ClaimsPrincipal user,
+                BookmarkService service, CancellationToken ct) =>
+            Validated(async () => await service.AddAsync(UserId(user), bookId, id, request, ct) is { } bookmark
+                ? Results.Ok(bookmark)
+                : Results.NotFound()));
+
+        library.MapDelete("/books/{bookId:long}/bookmarks/{id:guid}", async (long bookId, Guid id, ClaimsPrincipal user, BookmarkService service,
+                CancellationToken ct) =>
+            await service.DeleteAsync(UserId(user), bookId, id, ct) ? Results.NoContent() : Results.NotFound());
+
         // ?changedAt= for a removal the app made offline (see SaveEntryRequest.ChangedAt).
         library.MapDelete("/books/{bookId:long}", (long bookId, DateTimeOffset? changedAt, ClaimsPrincipal user, LibraryService service,
                 CancellationToken ct) =>

@@ -183,6 +183,7 @@ builder.Services.AddScoped<BookService>();
 builder.Services.AddScoped<SeriesService>();
 builder.Services.AddScoped<AuthorService>();
 builder.Services.AddScoped<LibraryService>();
+builder.Services.AddScoped<BookmarkService>();
 builder.Services.AddScoped<LibraryExport>();
 builder.Services.AddScoped<RecommendationService>();
 builder.Services.AddSingleton(importQueue);

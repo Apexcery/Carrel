@@ -55,6 +55,11 @@ export function PrivacyPage() {
           another device can carry on from there. It isn’t shown on your profile, and it’s deleted when you remove the book from your library.
         </li>
         <li>
+          <strong>Your bookmarks</strong> in books linked to one in Carrel: the page you marked and its chapter, the few
+          words of the book’s text at the top of that page, and when you marked it. They’re on all your devices, never
+          shown on your profile, and deleted when you remove the book from your library.
+        </li>
+        <li>
           <strong>Your reading goals:</strong> how many books you mean to read each year, if you set a goal.
         </li>
         <li>
@@ -128,7 +133,9 @@ export function PrivacyPage() {
         <li>your theme and accent colour;</li>
         <li>your recent searches, which never leave your device;</li>
         <li>
-          books you add to read on the website, which are never uploaded to Carrel, and your place in them;
+          books you add to read on the website, which are never uploaded to Carrel, your place in them, and
+          bookmarks in any not linked to a book in Carrel (or made while signed out), which move to Carrel when you next
+          open the book linked and signed in;
         </li>
         <li>
           online libraries you add, and their passwords if you choose to remember them (the website reaches a library
@@ -203,11 +210,11 @@ export function PrivacyPage() {
 
       <h2>How long it’s kept</h2>
       <p>
-        Your account, picture, library, reviews, own shelves, reading goals, follows, reading activity, and imports are
-        kept until you delete your account. Deleting it (in Settings, under Account) removes your account, username,
-        picture, library, reviews, own shelves, reading goals, follows, reading activity, and imports straight away.
-        Removing a book from your library deletes your review of it and its reading activity too. You can also remove
-        just your picture there at any time, or delete just your library, reviews, own shelves, reading activity, and
+        Your account, picture, library, reviews, bookmarks, own shelves, reading goals, follows, reading activity, and
+        imports are kept until you delete your account. Deleting it (in Settings, under Account) removes your account, username,
+        picture, library, reviews, bookmarks, own shelves, reading goals, follows, reading activity, and imports straight
+        away. Removing a book from your library deletes your review of it, its bookmarks, and its reading activity too. You can also remove
+        just your picture there at any time, or delete just your library, reviews, bookmarks, own shelves, reading activity, and
         imports (under Delete book data) and keep your account. Sign-in records end with each session, and logs are deleted
         automatically, after 30 days by default.
       </p>

@@ -18,7 +18,7 @@ A book-tracking website and Android app: track what you read and find new books.
 - **Share your profile.** Your profile at `/@username` shows your picture, your shelves, and your reading goal for the year. It's public unless you make it private.
 - **Follow other readers.** See what the readers you follow are starting, finishing, and reviewing. If your profile is private, you choose who can follow you.
 - **Bring your library with you.** Import from Goodreads, StoryGraph, or Carrel. Export from Settings → Import & Export in two formats: Goodreads' columns (which Goodreads, StoryGraph, and Carrel can import; it loses start dates, earlier reads, half stars, and progress) and Carrel's own, which keeps everything and is matched by Hardcover id when imported back.
-- **Read your own books.** The eReader, on the website and in the app, opens DRM-free EPUBs from your device or from an OPDS catalogue such as a Calibre content server. Your place follows you between devices, and you can choose the theme, font, text size, spacing, margins, what the footers show, and whether pages turn with a curl or instantly.
+- **Read your own books.** The eReader, on the website and in the app, opens DRM-free EPUBs from your device or from an OPDS catalogue such as a Calibre content server. Your place and bookmarks follow you between devices, and you can choose the theme, font, text size, spacing, margins, what the footers show, and whether pages turn with a curl or instantly.
 - **Make it yours.** Light or dark theme, and an accent colour.
 
 <picture>
