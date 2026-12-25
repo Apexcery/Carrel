@@ -8,6 +8,7 @@ using Carrel.Api.Books;
 using Carrel.Api.Data;
 using Carrel.Api.Imports;
 using Carrel.Api.Library;
+using Carrel.Api.Previews;
 using Carrel.Api.Profiles;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -129,6 +130,14 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(AccountEndpoints.AccountRateLimit, context =>
         RateLimitPartition.GetFixedWindowLimiter(RateLimitPartitionKey(context),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+    // One allowance for everyone: the website's script asks for previews, so its requests share a few addresses.
+    // Each may take up to 3 of Hardcover's daily requests.
+    options.AddPolicy(PreviewEndpoints.HardcoverPreviewsRateLimit, _ =>
+        RateLimitPartition.GetFixedWindowLimiter("hardcover-previews", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 200,
+            Window = TimeSpan.FromDays(1),
+        }));
 });
 
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -174,6 +183,7 @@ builder.Services.AddScoped<BookService>();
 builder.Services.AddScoped<SeriesService>();
 builder.Services.AddScoped<AuthorService>();
 builder.Services.AddScoped<LibraryService>();
+builder.Services.AddScoped<BookmarkService>();
 builder.Services.AddScoped<LibraryExport>();
 builder.Services.AddScoped<RecommendationService>();
 builder.Services.AddSingleton(importQueue);
@@ -233,10 +243,12 @@ app.MapGet("/me", (ClaimsPrincipal user) => new
 
 app.MapBookEndpoints();
 app.MapLibraryEndpoints();
+app.MapReadingSessionEndpoints();
 app.MapCustomShelfEndpoints();
 app.MapProfileEndpoints();
 app.MapFollowEndpoints();
 app.MapFeedEndpoints();
+app.MapPreviewEndpoints();
 app.MapAccountEndpoints();
 app.MapImportEndpoints(importQueue.UsesCloudTasks);
 

@@ -83,19 +83,30 @@ interface WaitingChangeDao {
  * The reader's own changes, unlike carrel.db (copies of API responses, started again on any new version), so a new
  * version of this needs a real migration.
  */
-@Database(entities = [WaitingChange::class], version = 2, exportSchema = false)
+@Database(entities = [WaitingChange::class, SavedBookmark::class], version = 3, exportSchema = false)
 abstract class ChangesDatabase : RoomDatabase() {
     abstract fun changes(): WaitingChangeDao
+    abstract fun bookmarks(): BookmarkDao
 
     companion object {
         fun create(context: Context): ChangesDatabase =
-            Room.databaseBuilder(context, ChangesDatabase::class.java, "changes.db").addMigrations(CUSTOM_SHELVES).build()
+            Room.databaseBuilder(context, ChangesDatabase::class.java, "changes.db").addMigrations(CUSTOM_SHELVES, BOOKMARKS).build()
 
         /** Version 2: putting books on custom shelves, and taking them off. */
         private val CUSTOM_SHELVES = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `changes` ADD COLUMN `shelfId` INTEGER")
                 db.execSQL("ALTER TABLE `changes` ADD COLUMN `onShelf` INTEGER")
+            }
+        }
+
+        /** Version 3: bookmarks. */
+        private val BOOKMARKS = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bookmarks` (`id` TEXT NOT NULL, `phoneBookId` INTEGER, `userId` TEXT, `bookId` INTEGER, " +
+                        "`locator` TEXT NOT NULL, `progression` REAL NOT NULL, `createdAt` TEXT NOT NULL, `waiting` TEXT, PRIMARY KEY(`id`))",
+                )
             }
         }
     }
@@ -220,14 +231,21 @@ fun replacing(earlier: SaveEntryRequest, later: SaveEntryRequest): SaveEntryRequ
         null
     }
 
-/** Sends the waiting library changes (see Outbox), run by WorkManager once there's a signal. */
+/**
+ * Sends the waiting library changes (see Outbox), then bookmarks and reading sessions, as they may be in a book just added,
+ * run by WorkManager once there's a signal.
+ */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as CarrelApp).container
         // The saved session loads after the app starts; until it has, there's no token to send changes with.
         val session = container.session.state.first { it != Session.Loading }
         if (session !is Session.SignedIn) return Result.success()
-        return if (container.outbox.send(container.api, container.store)) Result.success() else Result.retry()
+        if (!container.outbox.send(container.api, container.store)) return Result.retry()
+        // Neither holds up the other.
+        val bookmarksSent = container.bookmarks.send()
+        val sessionsSent = container.sessions.send(container.api, container.store)
+        return if (bookmarksSent && sessionsSent) Result.success() else Result.retry()
     }
 }
 

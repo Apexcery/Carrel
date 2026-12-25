@@ -245,7 +245,7 @@ public static partial class DescriptionCleaner
     [GeneratedRegex("""
         best-?sell|\#\s?1\b|new\ york\ times|sunday\ times|usa\ today|wall\ street\ journal
         |millions?\ (of\ )?(copies|readers|fans)|copies\ sold|award-?winning|\bwinner\ of\b|shortlisted|longlisted
-        |goodreads\ choice|selected\ as|reading\ pick|book\ club\ pick|of\ all\ time
+        |goodreads\ choice|selected\ as|\bbooks?\ of\ the\ (year|month)|reading\ pick|book\ club\ pick|of\ all\ time
         |\btv\ (series|show|adaptation)|streaming\ (show|series)|major\ (tv|film|motion\ picture|series|movie)|motion\ picture|greenlit
         |\bnow\ an?\ (major\ |hit\ |\#1\ )?(netflix\ |amazon\ |apple\ tv\+?\ |hbo\ |prime\ video\ )?(film|movie|tv|series|motion\ picture|streaming)
         |soon\ to\ be\ a|perfect\ for\ (fans|readers)|for\ fans\ of|(fans|readers|lovers)\ of\ .{0,80}\ will\ (love|devour|enjoy)

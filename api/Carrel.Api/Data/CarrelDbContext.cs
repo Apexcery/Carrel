@@ -17,6 +17,8 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<ReadingGoal> ReadingGoals => Set<ReadingGoal>();
     public DbSet<ReadingPosition> ReadingPositions => Set<ReadingPosition>();
+    public DbSet<Bookmark> Bookmarks => Set<Bookmark>();
+    public DbSet<ReadingSession> ReadingSessions => Set<ReadingSession>();
     public DbSet<LibraryImport> LibraryImports => Set<LibraryImport>();
     public DbSet<ImportItem> ImportItems => Set<ImportItem>();
     public DbSet<CustomShelf> CustomShelves => Set<CustomShelf>();
@@ -122,6 +124,7 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
             // The default makes profiles from before the column public. EF always sends the value, since it would
             // otherwise leave out false (the CLR default) and the database would fill in true.
             profile.Property(p => p.IsPublic).HasDefaultValue(true).ValueGeneratedNever();
+            profile.Property(p => p.RecordsSessions).HasDefaultValue(true).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<ReadingGoal>(goal =>
@@ -162,6 +165,35 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
             });
             position.Property(p => p.Progression).HasPrecision(7, 6);
             position.HasOne(p => p.LibraryEntry).WithOne().HasForeignKey<ReadingPosition>(p => p.LibraryEntryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Bookmark>(bookmark =>
+        {
+            bookmark.HasKey(b => new { b.LibraryEntryId, b.Id });
+            bookmark.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_bookmarks_progression", "progression between 0 and 1");
+                t.HasCheckConstraint("ck_bookmarks_locator", $"char_length(locator) <= {ReadingPosition.MaxLocatorLength}");
+            });
+            bookmark.Property(b => b.Id).ValueGeneratedNever();
+            bookmark.Property(b => b.Progression).HasPrecision(7, 6);
+            bookmark.HasOne(b => b.LibraryEntry).WithMany().HasForeignKey(b => b.LibraryEntryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ReadingSession>(session =>
+        {
+            // The id comes from the device, so it's only trusted within the reader's own entry.
+            session.HasKey(s => new { s.LibraryEntryId, s.Id });
+            session.Property(s => s.Id).ValueGeneratedNever();
+            session.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_reading_sessions_seconds", $"seconds between {ReadingSession.MinSeconds} and {ReadingSession.MaxSeconds}");
+                t.HasCheckConstraint("ck_reading_sessions_progression", "start_progression between 0 and 1 and end_progression between 0 and 1");
+                t.HasCheckConstraint("ck_reading_sessions_times", "last_read_at >= started_at");
+            });
+            session.Property(s => s.StartProgression).HasPrecision(7, 6);
+            session.Property(s => s.EndProgression).HasPrecision(7, 6);
+            session.HasOne(s => s.LibraryEntry).WithMany().OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Read>(read =>

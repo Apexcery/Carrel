@@ -21,11 +21,13 @@ public record HardcoverSearchDocument(
     string Id,
     string Title,
     string? Subtitle,
+    string[]? AlternativeTitles,
     string[]? AuthorNames,
     int? ReleaseYear,
     HardcoverImage? Image,
     decimal? Rating,
     int? RatingsCount,
+    int? UsersCount,
     HardcoverBookSeries? FeaturedSeries);
 
 public record HardcoverAuthorSearchData(HardcoverAuthorSearch Search);

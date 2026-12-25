@@ -7,11 +7,13 @@ import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.createSupabaseClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import uk.co.zenithal.carrel.auth.SessionWatcher
 import uk.co.zenithal.carrel.data.ApiClient
 import uk.co.zenithal.carrel.data.AppUpdates
 import uk.co.zenithal.carrel.auth.Session
+import uk.co.zenithal.carrel.data.Bookmarks
 import uk.co.zenithal.carrel.data.CarrelDatabase
 import uk.co.zenithal.carrel.data.ChangesDatabase
 import uk.co.zenithal.carrel.data.Connectivity
@@ -22,6 +24,8 @@ import uk.co.zenithal.carrel.data.LibraryChanges
 import uk.co.zenithal.carrel.data.OnlineLibraries
 import uk.co.zenithal.carrel.data.Outbox
 import uk.co.zenithal.carrel.data.Secrets
+import uk.co.zenithal.carrel.data.Sessions
+import uk.co.zenithal.carrel.data.SessionsDatabase
 import uk.co.zenithal.carrel.data.ShelfChanges
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -55,7 +59,11 @@ class AppContainer(context: Context, val scope: CoroutineScope) {
     val api = ApiClient(BuildConfig.API_URL, supabase, CarrelJson)
     val store = Store(CarrelDatabase.create(context).responses(), api, scope)
     val connectivity = Connectivity(context)
-    val outbox = Outbox(context, ChangesDatabase.create(context).changes()) { (session.state.value as? Session.SignedIn)?.userId }
+    private val changesDatabase = ChangesDatabase.create(context)
+    val outbox = Outbox(context, changesDatabase.changes(), ::userId)
+    val bookmarks = Bookmarks(changesDatabase.bookmarks(), api, ::userId, outbox::schedule)
+    /** Time spent reading in the eReader. */
+    val sessions = Sessions(SessionsDatabase.create(context).sessions(), ::userId)
     val library = LibraryChanges(api, store, outbox)
     val goals = GoalChanges(api, store)
     val follows = FollowChanges(api, store)
@@ -70,12 +78,19 @@ class AppContainer(context: Context, val scope: CoroutineScope) {
     val recentSearches = RecentSearches(context.getSharedPreferences("recent-searches", Context.MODE_PRIVATE))
     val appearance = Appearance(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
     val yearReview = YearReviewDismissals(context.getSharedPreferences("year-review", Context.MODE_PRIVATE))
-    val session: SessionWatcher = SessionWatcher(supabase, store, outbox, context.getSharedPreferences("saved-data", Context.MODE_PRIVATE), scope)
+    val session: SessionWatcher = SessionWatcher(supabase, store, outbox, bookmarks, sessions, context.getSharedPreferences("saved-data", Context.MODE_PRIVATE), scope)
     val shortcuts = LauncherShortcuts(context, store, scope)
     val updates = AppUpdates(context, scope)
 
     init {
-        scope.launch { outbox.scheduleIfWaiting() }
+        scope.launch { if (sessions.areWaiting()) outbox.schedule() else outbox.scheduleIfWaiting() }
+        scope.launch {
+            // The saved session loads after the app starts.
+            session.state.first { it != Session.Loading }
+            bookmarks.scheduleIfWaiting()
+        }
         scope.launch { libraries.load() }
     }
+
+    private fun userId() = (session.state.value as? Session.SignedIn)?.userId
 }

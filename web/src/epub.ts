@@ -50,6 +50,11 @@ export class Epub {
     return this.entry(path).getData(new TextWriter())
   }
 
+  /** Each file's size and checksum, by its path. */
+  checksums() {
+    return new Map([...this.entries].map(([path, entry]) => [path, `${entry.uncompressedSize}:${entry.crc32}`]))
+  }
+
   private entry(path: string) {
     const entry = this.entries.get(path)
     if (!entry) throw new EpubError(NOT_EPUB)
@@ -166,12 +171,43 @@ function validIsbn(text: string): string | null {
   return null
 }
 
-/** The cover picture: EPUB 3's cover-image, else EPUB 2's <meta name="cover">; null without one. */
+/** The cover picture; null without one. */
 async function coverOf(epub: Epub, opf: Document, opfPath: string): Promise<Blob | null> {
+  const item = coverItem(opf, opfPath)
+  if (!item || !epub.has(item.href)) return null
+  return new Blob([await epub.bytes(item.href) as BlobPart], { type: item.type })
+}
+
+/** The cover picture's place in the manifest: EPUB 3's cover-image, else EPUB 2's <meta name="cover">. */
+function coverItem(opf: Document, opfPath: string): ManifestItem | undefined {
   const items = manifestItems(opf, opfPath)
   const coverId = [...opf.getElementsByTagNameNS(OPF, 'meta')].find((m) => m.getAttribute('name') === 'cover')
     ?.getAttribute('content')
   const item = items.find((i) => i.properties.includes('cover-image')) ?? items.find((i) => i.id === coverId)
-  if (!item || !item.type.startsWith('image/') || !epub.has(item.href)) return null
-  return new Blob([await epub.bytes(item.href) as BlobPart], { type: item.type })
+  return item?.type.startsWith('image/') ? item : undefined
+}
+
+/**
+ * Whether two versions of an EPUB read the same. Calibre writes a book's details and cover into the file as it's
+ * downloaded, and its viewer keeps bookmarks there, so the package document, the cover, and those bookmarks are left
+ * out; so are the zip's dates and order. False if either can't be read.
+ */
+export async function sameText(a: Blob, b: Blob): Promise<boolean> {
+  try {
+    const [before, after] = await Promise.all([a, b].map(textFiles))
+    return before.size === after.size && [...before].every(([path, checksum]) => after.get(path) === checksum)
+  } catch {
+    return false
+  }
+}
+
+/** The size and checksum of each file in an EPUB that's part of what's read (see sameText). */
+async function textFiles(file: Blob) {
+  const epub = await Epub.open(file)
+  const { path, opf } = await epub.packageDocument()
+  const files = epub.checksums()
+  for (const details of [path, coverItem(opf, path)?.href, 'META-INF/calibre_bookmarks.txt']) {
+    if (details) files.delete(details)
+  }
+  return files
 }

@@ -62,6 +62,7 @@ import uk.co.zenithal.carrel.data.LIBRARY_PATH
 import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.ReadingStatus
 import uk.co.zenithal.carrel.data.Profile
+import uk.co.zenithal.carrel.ui.book.BookReadingSessions
 import uk.co.zenithal.carrel.ui.book.BookScreen
 import uk.co.zenithal.carrel.ui.book.FindBookScreen
 import uk.co.zenithal.carrel.ui.book.ShelfPanelSignedOut
@@ -269,6 +270,7 @@ fun MainScreen(nav: NavHostController, session: Session, profile: Profile?, dest
                         ShelfPanel(it, openBook, route.finished)
                     }
                     ReadOnPhone(it.id)
+                    if (profile != null) BookReadingSessions(it.id)
                 }
             }
             composable<SeriesRoute> { backStackEntry ->

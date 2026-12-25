@@ -38,8 +38,9 @@ export async function apiGetOrNull<T>(path: string): Promise<T | null> {
 }
 
 /** Sends a JSON request; resolves to the parsed response, or undefined for an empty one. */
-export async function apiSend<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function apiSend<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, init?: RequestInit): Promise<T> {
   const response = await send(path, {
+    ...init,
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

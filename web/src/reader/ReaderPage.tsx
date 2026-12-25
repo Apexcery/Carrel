@@ -1,4 +1,4 @@
-import { Fragment, startTransition, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, startTransition, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import {
   Dialog,
   DialogBackdrop,
@@ -23,10 +23,15 @@ import {
   saveBrowserBookPlace,
   type BrowserBook,
 } from '../browserBooks'
+import { apiGet } from '../api'
 import { downloadBook, library } from '../libraries'
-import { EpubError } from '../epub'
+import { EpubError, sameText } from '../epub'
+import { formatLongDate } from '../format'
 import { supabase } from '../supabase'
 import { getAccent, getTheme, setAccent, setTheme } from '../theme'
+import type { Profile } from '../types'
+import { bookmarkWords, isOnPage, pagePlace, readPlace, savedHref } from './bookmarkPlace'
+import { Bookmarks, type Bookmark } from './bookmarks'
 import {
   applyTheme,
   bookStyle,
@@ -71,9 +76,12 @@ import { chapterPlace, firstWordsShown, measureFile, pagesText, screenIsBlank, s
 import { isNewerElsewhere, readPercent, ReadingProgress, SAME_PLACE, type ReadingPosition } from './progress'
 import { animateTurn, PAGE_TURN_LABELS, prepareBackSoon, storedPageTurn, storePageTurn, whenTurned, type PageTurn } from './pageTurn'
 import { openPublication, type ContentsLink } from './publication'
+import { ReadingSessions, sendSavedSessions } from './sessions'
 
 /** How long after a page turn the place is sent to Carrel. */
 const SEND_AFTER_MS = 2000
+/** How often the time read is saved and sent while a book is open. */
+const SESSION_EVERY_MS = 60_000
 /** How long the first page is given to settle before going to a place saved on another device. */
 const GO_SETTLE_MS = 500
 
@@ -107,6 +115,7 @@ interface OpenBook {
 /** What reading has done so far, kept outside React's state since Readium's listeners read it. */
 interface ReadingState {
   progress: ReadingProgress | null
+  sessions: ReadingSessions | null
   /** Where the book opened, to tell whether the reader has started reading yet. */
   openedProgression: number | null
   startedAt: number | null
@@ -168,9 +177,15 @@ function Reader({ book }: { book: BrowserBook }) {
   const [newer, setNewer] = useState(false)
   /** The bar of controls and the footer, hidden by clicking the middle of the page (and shown again the same way). */
   const [barsHidden, setBarsHidden] = useState(false)
-  const state = useRef<ReadingState>({ progress: null, openedProgression: null, startedAt: null, moved: false, sending: null, settling: true, keep: null })
-  /** Goes to a place saved on another device. */
-  const goTo = useRef<(position: ReadingPosition) => void>(() => {})
+  const state = useRef<ReadingState>({ progress: null, sessions: null, openedProgression: null, startedAt: null, moved: false, sending: null, settling: true, keep: null })
+  /** Goes to a place saved on another device, or a bookmark. */
+  const goTo = useRef<(position: Pick<ReadingPosition, 'locator' | 'progression'>) => void>(() => {})
+  const [bookmarks] = useState(() => new Bookmarks(book))
+  const { list: bookmarkList, error: bookmarkError } = useSyncExternalStore(bookmarks.subscribe, bookmarks.snapshot)
+  /** The bookmarks on the page showing: usually one or none, but smaller text can bring two onto it. */
+  const [marked, setMarked] = useState<Bookmark[]>([])
+  /** Works out `marked` again, as the page or the bookmarks change. */
+  const mark = useRef<() => void>(() => {})
   /** Takes in where the reader is (see placeChanged); `restyled` when it's from restyling, not a page turn. */
   const report = useRef<(current: Locator, restyled?: boolean) => void>(() => {})
 
@@ -192,6 +207,7 @@ function Reader({ book }: { book: BrowserBook }) {
       const s = state.current
       if (s.settling) return
       if (!restyled) s.keep = null
+      mark.current()
       // What follows the page arriving waits for it to finish turning, so as not to hold up the animation.
       whenTurned(() => arrived(current, restyled))
     }
@@ -223,6 +239,7 @@ function Reader({ book }: { book: BrowserBook }) {
         speed.arrived(progression, positions.length, forward)
         const estimate = speed.estimate
         startTransition(() => setSpeed(estimate))
+        if (!restyled) s.sessions?.arrived(progression, forward)
       }
       saveBrowserBookPlace(book.id, json, progression ?? null)
       if (s.progress?.moved(progression)) void s.progress.save()
@@ -249,8 +266,20 @@ function Reader({ book }: { book: BrowserBook }) {
       if (cancelled) return
       const progress = data.session && book.bookId !== null ? new ReadingProgress(book.bookId) : null
       state.current.progress = progress
+      const sessions = data.session && book.bookId !== null ? new ReadingSessions(data.session.user.id, book.bookId) : null
+      state.current.sessions = sessions
+      if (data.session) void sendSavedSessions(data.session.user.id)
       // Where a copy never opened here starts depends on the library, so that waits; otherwise it carries on alongside.
       const starting = progress?.start()
+      // They're kept with the book in the library, which starting adds it to.
+      if (book.bookId !== null) void starting?.then(() => (cancelled ? undefined : bookmarks.connect(book.bookId!)))
+      // Only books being read, as with progress; one finished while it's open still counts to the end.
+      void starting?.then(async () => {
+        if (!progress?.tracking) return
+        // The API checks the setting too, in case this can't be reached, or it's turned off later.
+        const profile = await apiGet<Profile>('/profile').catch(() => null)
+        if (profile?.recordsSessions !== false) sessions?.record()
+      })
       if (book.locator === null) await starting
 
       // Read into memory whole, so the copy can be replaced (and its old file deleted) while it's open.
@@ -323,8 +352,9 @@ function Reader({ book }: { book: BrowserBook }) {
 
     /**
      * Downloads a newer version of a book from its online library while it's read, and offers it to reload into (the
-     * next time it opens uses it anyway). Nothing happens if it's unchanged, or the library can't be reached, or wants
-     * a password this tab doesn't have.
+     * next time it opens uses it anyway). One that reads the same, with only its details changed, is kept without a
+     * word. Nothing happens if it's unchanged, or the library can't be reached, or wants a password this tab doesn't
+     * have.
      */
     async function checkForNewer() {
       const source = book.source
@@ -333,8 +363,10 @@ function Reader({ book }: { book: BrowserBook }) {
       try {
         const fetched = await downloadBook(lib, source.downloadUrl, source.etag, source.lastModified)
         if (fetched.unchanged || cancelled) return
-        const updated = await replaceBrowserBook(book, fetched.file, fetched.etag, fetched.lastModified)
-        if (!cancelled && updated.fingerprint !== book.fingerprint) setNewer(true)
+        // Compared first: once it's replaced, another tab may delete the old file.
+        const same = await sameText(await browserBookFile(book), fetched.file)
+        await replaceBrowserBook(book, fetched.file, fetched.etag, fetched.lastModified)
+        if (!cancelled && !same) setNewer(true)
       } catch {
         // Carries on with the version that's open.
       }
@@ -359,7 +391,7 @@ function Reader({ book }: { book: BrowserBook }) {
       }
     }
 
-    function goToPosition(position: ReadingPosition) {
+    function goToPosition(position: Pick<ReadingPosition, 'locator' | 'progression'>) {
       if (!navigator) return
       let saved: Locator | undefined
       try {
@@ -403,7 +435,17 @@ function Reader({ book }: { book: BrowserBook }) {
       void navigator?.destroy()
       void close?.()
     }
-  }, [book])
+  }, [book, bookmarks])
+
+  useEffect(() => {
+    if (!open) return
+    mark.current = () => {
+      // A page being laid out again is marked once it's settled.
+      if (!state.current.settling) setMarked(bookmarksShown(open.navigator, bookmarks.state.list))
+    }
+    mark.current()
+    return bookmarks.subscribe(() => mark.current())
+  }, [open, bookmarks])
 
   // Only a change of look restyles the book.
   useEffect(() => {
@@ -440,13 +482,23 @@ function Reader({ book }: { book: BrowserBook }) {
     return () => window.removeEventListener('keydown', keydown)
   }, [open])
 
-  // Leaving the tab (or closing it) saves progress and sends the place straight away.
+  // Leaving the tab (or closing it) stops the clock, saves progress, and sends the place straight away.
   useEffect(() => {
-    const hidden = () => {
-      if (document.visibilityState === 'hidden') void flush()
+    const changed = () => {
+      const { sessions } = state.current
+      if (document.visibilityState === 'hidden') {
+        void sessions?.pause()
+        void flush()
+      } else {
+        sessions?.resume()
+      }
     }
-    document.addEventListener('visibilitychange', hidden)
-    return () => document.removeEventListener('visibilitychange', hidden)
+    document.addEventListener('visibilitychange', changed)
+    const timer = window.setInterval(() => state.current.sessions?.tick(), SESSION_EVERY_MS)
+    return () => {
+      document.removeEventListener('visibilitychange', changed)
+      window.clearInterval(timer)
+    }
   }, [])
 
   async function flush() {
@@ -462,11 +514,13 @@ function Reader({ book }: { book: BrowserBook }) {
   async function close() {
     await flush()
     if (await state.current.progress?.atEnd()) setAskingRead(true)
-    else leave()
+    else await leave()
   }
 
   /** Back to where the reader came from in Carrel, or their books in this browser; a finished book opens its page. */
-  function leave(finished = false) {
+  async function leave(finished = false) {
+    // Sent before going, as the page may not get to finish it afterwards.
+    await state.current.sessions?.pause()
     if (finished && book.bookId !== null) {
       window.location.assign(`/books/${book.bookId}`)
     } else if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) {
@@ -499,6 +553,32 @@ function Reader({ book }: { book: BrowserBook }) {
   function changePageTurn(turn: PageTurn) {
     setPageTurn(turn)
     storePageTurn(turn)
+  }
+
+  /** Bookmarks the page showing, or takes off the bookmarks on it. */
+  function toggleBookmark() {
+    // The page and its place only match once it's turned and laid out.
+    whenTurned(() => {
+      if (!open || state.current.settling) return
+      const shown = bookmarksShown(open.navigator, bookmarks.state.list)
+      if (shown.length > 0) {
+        for (const bookmark of shown) bookmarks.remove(bookmark)
+        return
+      }
+      const current = open.navigator.currentLocator
+      const wnd = frameWindow(open.navigator)
+      if (!wnd) return
+      const { locations, text } = pagePlace(wnd)
+      const progression = current.locations?.totalProgression ?? 0
+      const place = {
+        href: savedHref(current.href),
+        type: current.type,
+        title: (footer?.title ?? chapter ?? undefined)?.slice(0, 200),
+        locations: { ...locations, totalProgression: progression },
+        text,
+      }
+      bookmarks.add(JSON.stringify(place), progression)
+    })
   }
 
   function seekTo(progression: number) {
@@ -540,6 +620,19 @@ function Reader({ book }: { book: BrowserBook }) {
         </button>
         <h1 className="reader-title">{book.title}</h1>
         <div className="reader-tools">
+          <button
+            type="button"
+            className="reader-bookmark"
+            disabled={!open}
+            aria-pressed={marked.length > 0}
+            aria-label="Bookmark this page"
+            title={marked.length > 0 ? 'Remove bookmark' : 'Bookmark this page'}
+            onClick={toggleBookmark}
+          >
+            <svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true">
+              <path d="M1 1h10v15.5l-5-4-5 4z" fill={marked.length > 0 ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+          </button>
           <button type="button" className="link-button" disabled={!open} onClick={() => setContents(true)}>
             Contents
           </button>
@@ -600,6 +693,15 @@ function Reader({ book }: { book: BrowserBook }) {
         </div>
       )}
 
+      {bookmarkError && (
+        <div className="reader-notice" role="alert">
+          <span>{bookmarkError}</span>
+          <button type="button" className="link-button" onClick={() => bookmarks.dismissError()}>
+            Close
+          </button>
+        </div>
+      )}
+
       <div className="reader-main">
         <button type="button" className="reader-turn" aria-label="Previous page" disabled={!open} onClick={(e) => open && turnPage(open.navigator, 'left', pageTurn, clickY(e))}>
           <span aria-hidden="true">‹</span>
@@ -620,7 +722,10 @@ function Reader({ book }: { book: BrowserBook }) {
             else setBarsHidden((hidden) => !hidden)
           }}
         >
-          <div className="reader-frames" style={framesStyle(look)} ref={holder} />
+          <div className="reader-frames" style={framesStyle(look)} ref={holder}>
+            {/* With the page, so it turns with it. */}
+            {marked.length > 0 && <span className="reader-ribbon" />}
+          </div>
         </div>
         <button type="button" className="reader-turn" aria-label="Next page" disabled={!open} onClick={(e) => open && turnPage(open.navigator, 'right', pageTurn, clickY(e))}>
           <span aria-hidden="true">›</span>
@@ -655,30 +760,50 @@ function Reader({ book }: { book: BrowserBook }) {
         <DialogBackdrop className="image-viewer-backdrop" />
         <div className="image-viewer-frame">
           <DialogPanel className="release-notes-panel">
-            <div className="release-notes-header">
-              <DialogTitle className="release-notes-title">Contents</DialogTitle>
-              <button type="button" className="link-button" onClick={() => setContents(false)}>
-                Close
-              </button>
-            </div>
-            {open && open.contents.length === 0 && <p className="muted">This book has no contents list.</p>}
-            {open && open.contents.length > 0 && (
-              <ol className="reader-contents">
-                {flatten(open.contents, 0).map(({ link, depth }, i) => (
-                  <li key={i} style={{ paddingLeft: `${depth * 1.2}em` }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setContents(false)
-                        open.navigator.go(contentsLocator(open, link), false, () => {})
-                      }}
-                    >
-                      {link.title || 'Untitled'}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <DialogTitle className="visually-hidden">Contents and bookmarks</DialogTitle>
+            <TabGroup className="reader-look-tabs">
+              <div className="release-notes-header">
+                <TabList className="reader-look-tablist">
+                  <Tab className="reader-look-tab">Contents</Tab>
+                  <Tab className="reader-look-tab">Bookmarks</Tab>
+                </TabList>
+                <button type="button" className="link-button" onClick={() => setContents(false)}>
+                  Close
+                </button>
+              </div>
+              <TabPanels>
+                <TabPanel>
+                  {open && open.contents.length === 0 && <p className="muted">This book has no contents list.</p>}
+                  {open && open.contents.length > 0 && (
+                    <ol className="reader-contents">
+                      {flatten(open.contents, 0).map(({ link, depth }, i) => (
+                        <li key={i} style={{ paddingLeft: `${depth * 1.2}em` }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setContents(false)
+                              open.navigator.go(contentsLocator(open, link), false, () => {})
+                            }}
+                          >
+                            {link.title || 'Untitled'}
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </TabPanel>
+                <TabPanel>
+                  <BookmarkList
+                    bookmarks={bookmarkList}
+                    onOpen={(bookmark) => {
+                      setContents(false)
+                      goTo.current({ ...bookmark, locator: JSON.stringify(readPlace(bookmark.locator)) })
+                    }}
+                    onRemove={(bookmark) => bookmarks.remove(bookmark)}
+                  />
+                </TabPanel>
+              </TabPanels>
+            </TabGroup>
           </DialogPanel>
         </div>
       </Dialog>
@@ -691,6 +816,59 @@ function Reader({ book }: { book: BrowserBook }) {
       />
     </div>
   )
+}
+
+/** The book's bookmarks, in book order: each one's chapter, how far through the book it is, its first words, and its date. */
+function BookmarkList({
+  bookmarks,
+  onOpen,
+  onRemove,
+}: {
+  bookmarks: Bookmark[]
+  onOpen: (bookmark: Bookmark) => void
+  onRemove: (bookmark: Bookmark) => void
+}) {
+  if (bookmarks.length === 0) return <p className="muted">No bookmarks yet. The ribbon button in the bar marks the page you’re on.</p>
+  return (
+    <ol className="reader-bookmarks">
+      {bookmarks.map((bookmark) => {
+        const place = readPlace(bookmark.locator)
+        const words = place && bookmarkWords(place)
+        // Before the first chapter (a cover, say), or in a book without a contents list, there's no title.
+        const chapter = place?.title || 'Bookmark'
+        return (
+          <li key={bookmark.id}>
+            <button type="button" className="reader-bookmark-open" onClick={() => onOpen(bookmark)}>
+              <span>{chapter}</span>
+              {words && <span className="reader-bookmark-words">{words}</span>}
+              <span className="reader-bookmark-about">
+                {readPercent(bookmark.progression)}% · {formatLongDate(bookmark.createdAt)}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              aria-label={`Remove the bookmark at ${readPercent(bookmark.progression)}%${place?.title ? `, ${place.title}` : ''}`}
+              onClick={() => onRemove(bookmark)}
+            >
+              Remove
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** The bookmarks on the page showing, however the text is laid out. */
+function bookmarksShown(navigator: EpubNavigator, bookmarks: Bookmark[]): Bookmark[] {
+  const wnd = bookmarks.length > 0 && frameWindow(navigator)
+  if (!wnd) return []
+  const href = navigator.currentLocator.href
+  return bookmarks.filter((bookmark) => {
+    const place = readPlace(bookmark.locator)
+    return place?.href === href && isOnPage(wnd, place)
+  })
 }
 
 /**

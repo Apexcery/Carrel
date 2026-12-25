@@ -6,6 +6,18 @@ export type Release = { date: string; android?: string; changes: string[] }
 
 export const CHANGELOG: Release[] = [
   {
+    date: '2026-12-25',
+    android: '0.13.0',
+    changes: [
+      'Bookmark pages in the eReader, on the website and in the app, and find them again in a Bookmarks tab beside the contents. In books linked to Carrel, they’re on all your devices when you’re signed in.',
+      'The eReader records how long you read when you’re signed in. See your time and latest sessions on a book’s page, and this week’s time and your reading streaks on your profile. Only you can see them, and you can turn recording off in Settings, under Account.',
+      'Links to books, series, authors, and public profiles show a preview when you share them in chat apps and on social sites.',
+      'Searching for a title and author together, like “circe madeline miller”, puts the right book first much more often.',
+      'Fixed the eReader saying a newer version of a book was ready when only its details or cover had changed.',
+      'Book descriptions no longer start with some “book of the year” lines from the publisher.',
+    ],
+  },
+  {
     date: '2026-12-21',
     android: '0.12.0',
     changes: [

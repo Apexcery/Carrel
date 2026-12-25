@@ -134,10 +134,12 @@ export function bookStyle(look: Look): CSSProperties {
 
 /**
  * The left and right margins, which inset Readium's frames from the box it sizes for them (see .readium-navigator-iframe
- * in styles.css): the page gets narrower, and each side moves on its own.
+ * in styles.css): the page gets narrower, and each side moves on its own. A bookmarked page's ribbon hangs from the top
+ * margin (see bookStyle).
  */
 export function framesStyle(look: Look) {
   return {
+    '--reader-margin-top': `${ABOVE_BELOW[look.marginTop]}px`,
     '--reader-margin-left': `${BESIDE[look.marginLeft]}px`,
     '--reader-margin-right': `${BESIDE[look.marginRight]}px`,
   } as CSSProperties

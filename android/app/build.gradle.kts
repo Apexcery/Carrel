@@ -16,8 +16,8 @@ android {
         // supabase-kt needs Android 8.
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "0.12.0"
+        versionCode = 15
+        versionName = "0.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The screenshot test saves its pictures with TestStorage, which Gradle copies off the device.
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"

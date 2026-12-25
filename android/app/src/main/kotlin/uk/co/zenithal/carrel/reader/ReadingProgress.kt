@@ -27,7 +27,8 @@ import kotlin.math.roundToInt
 class ReadingProgress(private val container: AppContainer, private val bookId: Long) {
     private val saving = Mutex()
     /** Only books being read save progress; a finished or abandoned one being looked at again doesn't. */
-    private var tracking = false
+    var tracking = false
+        private set
     /** Where the book opened: nothing saves until the reader moves from it, so opening a new copy can't reset progress. */
     private var openedAt: Int? = null
     private var percent: Int? = null

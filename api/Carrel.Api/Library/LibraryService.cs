@@ -157,14 +157,7 @@ public class LibraryService(CarrelDbContext db)
     /// </summary>
     public async Task<ReadingPositionDto?> SavePositionAsync(Guid userId, long bookId, SavePositionRequest request, CancellationToken ct)
     {
-        if (request.Locator.Length > ReadingPosition.MaxLocatorLength || !IsJsonObject(request.Locator))
-        {
-            throw new LibraryValidationException("locator", "That isn't a place in a book.");
-        }
-        if (request.Progression is < 0 or > 1)
-        {
-            throw new LibraryValidationException("progression", "Progression must be from 0 to 1.");
-        }
+        ValidatePlace(request.Locator, request.Progression);
         var entryId = await db.LibraryEntries.Where(e => e.UserId == userId && e.BookId == bookId).Select(e => (long?)e.Id).FirstOrDefaultAsync(ct);
         if (entryId is null)
         {
@@ -186,6 +179,19 @@ public class LibraryService(CarrelDbContext db)
         position.UpdatedAt = changedAt;
         await db.SaveChangesAsync(ct);
         return new ReadingPositionDto(position.Locator, position.Progression, position.UpdatedAt);
+    }
+
+    /// <summary>Checks a place in a book: a Readium Locator (JSON), and how far through, 0 to 1.</summary>
+    internal static void ValidatePlace(string locator, decimal progression)
+    {
+        if (locator.Length > ReadingPosition.MaxLocatorLength || !IsJsonObject(locator))
+        {
+            throw new LibraryValidationException("locator", "That isn't a place in a book.");
+        }
+        if (progression is < 0 or > 1)
+        {
+            throw new LibraryValidationException("progression", "Progression must be from 0 to 1.");
+        }
     }
 
     private static bool IsJsonObject(string text)
@@ -232,7 +238,7 @@ public class LibraryService(CarrelDbContext db)
     }
 
     /// <summary>When a change was made: the app's time for one saved offline, but never later than now.</summary>
-    private static DateTimeOffset ChangedAt(DateTimeOffset? changedAt, DateTimeOffset now) =>
+    internal static DateTimeOffset ChangedAt(DateTimeOffset? changedAt, DateTimeOffset now) =>
         changedAt is { } at && at < now ? at : now;
 
     /// <summary>

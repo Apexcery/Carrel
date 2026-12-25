@@ -108,6 +108,15 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, color: Color = Car
     )
 }
 
+/** A number above its label. */
+@Composable
+fun Stat(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, style = Carrel.type.heading, color = Carrel.colors.ink)
+        Text(label, style = Carrel.type.mono, color = Carrel.colors.inkSoft)
+    }
+}
+
 /**
  * A labelled text field as on the website's forms: a mono label above, then the text on a rule that turns accent and
  * thicker while focused.

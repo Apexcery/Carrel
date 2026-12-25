@@ -50,6 +50,10 @@ public partial class BookService(
         return await DetailAsync(book, ct);
     }
 
+    /// <summary>A book only if it's already stored, as it is: nothing is imported, refreshed, or fetched.</summary>
+    public async Task<BookDetail?> GetStoredAsync(Expression<Func<Book, bool>> predicate, CancellationToken ct) =>
+        await LoadAsync(predicate, ct) is { } book ? ToDetail(book) : null;
+
     public async Task<BookDetail?> GetByHardcoverIdAsync(int hardcoverId, CancellationToken ct)
     {
         var book = await LoadAsync(b => b.HardcoverId == hardcoverId, ct);

@@ -62,9 +62,13 @@ import uk.co.zenithal.carrel.data.LibraryItem
 import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.MAX_GOAL_BOOKS
 import uk.co.zenithal.carrel.data.Profile
+import uk.co.zenithal.carrel.data.READING_DAYS_PATH
+import uk.co.zenithal.carrel.data.ReadingDaysSerializer
 import uk.co.zenithal.carrel.data.ReadingGoal
 import uk.co.zenithal.carrel.data.formatCount
+import uk.co.zenithal.carrel.data.formatReadingTime
 import uk.co.zenithal.carrel.data.goalPace
+import uk.co.zenithal.carrel.data.readingTime
 import uk.co.zenithal.carrel.data.readsFinishedIn
 import uk.co.zenithal.carrel.data.yearInBooks
 import uk.co.zenithal.carrel.ui.components.ErrorNotice
@@ -76,11 +80,13 @@ import uk.co.zenithal.carrel.ui.components.PrimaryButton
 import uk.co.zenithal.carrel.ui.components.SecondaryButton
 import uk.co.zenithal.carrel.ui.components.SectionTitle
 import uk.co.zenithal.carrel.ui.components.SkeletonLine
+import uk.co.zenithal.carrel.ui.components.Stat
 import uk.co.zenithal.carrel.ui.components.Tone
 import uk.co.zenithal.carrel.ui.library.ProgressBar
 import uk.co.zenithal.carrel.ui.rememberLoaded
 import uk.co.zenithal.carrel.ui.settings.SettingsButton
 import uk.co.zenithal.carrel.ui.theme.Carrel
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.Month
 import java.time.format.TextStyle
@@ -125,6 +131,7 @@ fun ProfileSection(
         items != null -> {
             ReadingGoal(items, profile.goals, year)
             YearInBooks(items, year)
+            TimeRead()
             ProfileReviews(items, owner = null, openBook, openReviews)
         }
         library.loaded.error != null -> ErrorNotice(library.loaded.error.message.orEmpty(), library.retry, Modifier.padding(top = 32.dp))
@@ -318,6 +325,24 @@ internal fun YearInBooks(items: List<LibraryItem>, year: Int, owner: String? = n
     }
 }
 
+/** The reader's own time in the eReader this week, and streaks of days read. Hidden until there is some. */
+@Composable
+private fun TimeRead() {
+    val days = rememberLoaded(READING_DAYS_PATH, ReadingDaysSerializer).loaded.data
+    if (days.isNullOrEmpty()) return
+    val time = readingTime(days, LocalDate.now())
+    Column(Modifier.padding(top = 48.dp)) {
+        SectionTitle("Time read")
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Stat("This week", formatReadingTime(time.secondsThisWeek), Modifier.weight(1f))
+            Stat("Current streak", dayCount(time.streak), Modifier.weight(1f))
+            Stat("Longest streak", dayCount(time.longestStreak), Modifier.weight(1f))
+        }
+    }
+}
+
+private fun dayCount(count: Int) = "${formatCount(count)} ${if (count == 1) "day" else "days"}"
+
 /**
  * A year's books finished (rereads count again), pages read, average rating, and books finished each month. Tapping a
  * month lists its books, as hovering does on the website. Shown on the profile and in Year in Review.
@@ -384,14 +409,5 @@ internal fun YearFigures(items: List<LibraryItem>, year: Int) {
                 titles.forEach { Text(it, style = Carrel.type.body, color = colors.ink) }
             }
         }
-    }
-}
-
-/** A number above its label. */
-@Composable
-private fun Stat(label: String, value: String, modifier: Modifier) {
-    Column(modifier) {
-        Text(value, style = Carrel.type.heading, color = Carrel.colors.ink)
-        Text(label, style = Carrel.type.mono, color = Carrel.colors.inkSoft)
     }
 }

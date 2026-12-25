@@ -2,6 +2,7 @@
 // belong to the browser, not an account, as books on the Android app belong to the phone: they stay when someone signs
 // out, and reading one tracks progress in the library of whoever is signed in.
 import { useSyncExternalStore } from 'react'
+import type { Bookmark } from './reader/bookmarks'
 
 export interface BrowserBook {
   id: string
@@ -26,6 +27,8 @@ export interface BrowserBook {
   file?: string
   /** The file's identifiers, lowercased, to tell another version of the same book (see sameBook). */
   identifiers?: string[]
+  /** Bookmarks not in Carrel: the book isn't linked, no one's signed in, or they're waiting to be sent (see reader/bookmarks.ts). */
+  bookmarks?: Bookmark[]
   /** Where a book downloaded from an online library came from, and the version this browser has. */
   source?: BookSource | null
 }
@@ -313,6 +316,11 @@ export function linkBrowserBook(id: string, bookId: number, cover: string | null
 /** Where the reader is in the book, saved as they read. */
 export function saveBrowserBookPlace(id: string, locator: string, progression: number | null) {
   update(id, { locator, progression, openedAt: Date.now() })
+}
+
+/** The book's bookmarks that aren't in Carrel. */
+export function saveBrowserBookmarks(id: string, bookmarks: Bookmark[]) {
+  update(id, { bookmarks })
 }
 
 /** The reader page for a book in this browser: its own page, with its own security policy, so always a full load. */

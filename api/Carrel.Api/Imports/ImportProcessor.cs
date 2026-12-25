@@ -32,6 +32,8 @@ public class ImportProcessor(
 
     private const int MaxFailures = 8;
     private const int PendingPerBatch = 500;
+    // Summaries of a popular book can fill the first few results.
+    private const int SearchResults = 20;
 
     /// <summary>Runs a batch. False if another batch is still running, so this one should be tried again later.</summary>
     public async Task<bool> ProcessAsync(long importId, CancellationToken ct)
@@ -199,7 +201,7 @@ public class ImportProcessor(
                    .OrderBy(i => i.Row)
                    .FirstOrDefaultAsync(ct) is { } item)
         {
-            var results = await hardcover.SearchBooksInBackgroundAsync(TitleMatcher.SearchQuery(item.Title, item.Authors), 5, ct);
+            var results = await hardcover.SearchBooksInBackgroundAsync(TitleMatcher.SearchQuery(item.Title, item.Authors), SearchResults, ct);
             if (TitleMatcher.FindMatch(item.Title, item.Authors, results.Hits.Select(h => h.Document)) is { } hit)
             {
                 item.Match = ImportMatch.ByTitle;

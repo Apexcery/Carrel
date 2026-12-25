@@ -319,7 +319,10 @@ private fun BookSheet(book: PhoneBook, read: OpenReader, openBook: (String) -> U
             confirmButton = {
                 LinkButton("Remove", {
                     confirmingRemove = false
-                    scope.launch { container.phoneBooks.remove(book) }
+                    scope.launch {
+                        container.phoneBooks.remove(book)
+                        container.bookmarks.forget(book)
+                    }
                     onClose()
                 }, Modifier.padding(horizontal = 8.dp), color = colors.danger)
             },

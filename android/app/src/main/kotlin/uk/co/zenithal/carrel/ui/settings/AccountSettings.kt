@@ -44,6 +44,8 @@ import uk.co.zenithal.carrel.data.LibrarySerializer
 import uk.co.zenithal.carrel.data.PROFILE_PATH
 import uk.co.zenithal.carrel.data.PasswordConfirmation
 import uk.co.zenithal.carrel.data.Profile
+import uk.co.zenithal.carrel.data.READING_DAYS_PATH
+import uk.co.zenithal.carrel.data.ReadingDaysSerializer
 import uk.co.zenithal.carrel.data.SHELVES_PATH
 import uk.co.zenithal.carrel.data.SaveProfileRequest
 import uk.co.zenithal.carrel.ui.auth.usernameStatus
@@ -72,7 +74,10 @@ fun AccountSettings(profile: Profile, userId: String, email: String?, onAccountD
         }
         Gap(40)
         SectionTitle("Privacy")
-        Rows(top = false) { ProfileRow(profile) }
+        Rows(top = false) {
+            ProfileRow(profile)
+            SessionsRow(profile)
+        }
         // Set apart, so nobody reaches them while changing their details.
         Gap(40)
         SectionTitle("Danger zone", color = Carrel.colors.danger)
@@ -344,6 +349,59 @@ private fun ProfileRow(profile: Profile) {
     )
 }
 
+/** Whether time in the eReader is recorded. Turning it off asks what to do with the sessions recorded so far. */
+@Composable
+private fun SessionsRow(profile: Profile) {
+    val container = LocalContainer.current
+    val saving = rememberSaving()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var deleted by rememberSaveable { mutableStateOf(false) }
+
+    fun save(on: Boolean, delete: Boolean = false) = saving.run {
+        val saved = container.api.send(
+            HttpMethod.Put, PROFILE_PATH, SaveProfileRequest(profile.username.orEmpty(), recordsSessions = on),
+            SaveProfileRequest.serializer(), Profile.serializer(),
+        )
+        container.store.save(PROFILE_PATH, saved, Profile.serializer())
+        // Turned off first, so nothing is recorded after they're deleted.
+        if (delete) {
+            container.api.delete("/library/sessions")
+            container.store.markStale()
+            container.store.save(READING_DAYS_PATH, emptyList(), ReadingDaysSerializer)
+        }
+        if (!on) container.sessions.clear()
+        deleted = delete
+        editing = false
+    }
+
+    SettingRow(
+        "Reading sessions",
+        if (profile.recordsSessions) {
+            "On: Carrel records when, and for how long, you read in its eReader. Only you can see it."
+        } else {
+            "Off: your time in the eReader isn’t recorded."
+        },
+        editing,
+        onEdit = {
+            deleted = false
+            saving.error = null
+            if (profile.recordsSessions) editing = true else save(on = true)
+        },
+        hint = saving.error ?: if (deleted) "Your reading sessions have been deleted." else null,
+        action = when {
+            saving.busy -> "Saving…"
+            profile.recordsSessions -> "Turn off"
+            else -> "Turn on"
+        },
+    ) {
+        Warning("Do you want to keep the sessions recorded so far? Deleting them can’t be undone.")
+        saving.error?.let { FormMessage(it, Tone.Error) }
+        PrimaryButton("Turn off and keep them", { save(on = false) }, enabled = !saving.busy)
+        LinkButton("Turn off and delete them", { save(on = false, delete = true) }, color = Carrel.colors.danger)
+        LinkButton("Cancel", { editing = false })
+    }
+}
+
 @Composable
 private fun DeleteLibraryRow() {
     val container = LocalContainer.current
@@ -358,6 +416,9 @@ private fun DeleteLibraryRow() {
         container.store.markStale()
         container.store.save(LIBRARY_PATH, emptyList(), LibrarySerializer)
         container.store.save(SHELVES_PATH, emptyList(), CustomShelvesSerializer)
+        container.store.save(READING_DAYS_PATH, emptyList(), ReadingDaysSerializer)
+        container.bookmarks.clear()
+        container.sessions.clear()
         deleted = true
         editing = false
     }
