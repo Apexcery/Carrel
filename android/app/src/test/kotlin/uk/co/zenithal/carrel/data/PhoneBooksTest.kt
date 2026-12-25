@@ -6,6 +6,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.zenithal.carrel.reader.readPercent
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class PhoneBooksTest {
     @Test
@@ -58,6 +61,62 @@ class PhoneBooksTest {
         assertFalse(sameBook(calibre, BookIdentity(emptySet(), "Monsters", "Shirtaloon")))
         // Nothing to go on isn't a match.
         assertFalse(sameBook(BookIdentity(emptySet(), "", null), BookIdentity(emptySet(), "", null)))
+    }
+
+    private val chapter = "OPS/chapter 1.xhtml" to "<p>Text</p>"
+    private val cover = "OPS/images/the cover.jpg" to "red"
+    private val withCover = """
+        <package><metadata><dc:title>Dune</dc:title><meta content="c" name="cover"/></metadata>
+        <manifest><item id="c" href="images/the%20cover.jpg" media-type="image/jpeg"/></manifest></package>
+    """
+
+    /** An EPUB with these files, each dated `time`. */
+    private fun epub(opf: String, vararg files: Pair<String, String>, time: Long = 1_600_000_000_000): File {
+        val file = File.createTempFile("carrel", ".epub").apply { deleteOnExit() }
+        val container = "META-INF/container.xml" to """<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>"""
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((name, text) in listOf(container, "OPS/book.opf" to opf, *files)) {
+                zip.putNextEntry(ZipEntry(name).apply { this.time = time })
+                zip.write(text.toByteArray())
+            }
+        }
+        return file
+    }
+
+    @Test
+    fun readsTheSameWhenOnlyItsDetailsChanged() {
+        val book = epub(withCover, chapter, cover)
+        // Calibre wrote it out again, in another order.
+        assertTrue(sameText(book, epub(withCover, cover, chapter, time = 1_700_000_000_000)))
+        // Its details, its cover, and Calibre's bookmarks.
+        assertTrue(sameText(book, epub(withCover.replace("Dune", "Dune (Book 1)"), chapter, cover)))
+        assertTrue(sameText(book, epub(withCover, chapter, cover.first to "blue")))
+        assertTrue(sameText(book, epub(withCover, chapter, cover, "META-INF/calibre_bookmarks.txt" to "page 3")))
+        // A cover where it had none.
+        assertTrue(sameText(epub("<package/>", chapter), book))
+    }
+
+    @Test
+    fun readsDifferentlyWhenItsTextOrPicturesChanged() {
+        val book = epub(withCover, chapter, cover)
+        assertFalse(sameText(book, epub(withCover, chapter.first to "<p>Next</p>", cover)))
+        assertFalse(sameText(book, epub(withCover, chapter, cover, "OPS/chapter 2.xhtml" to "<p>More</p>")))
+        assertFalse(sameText(book, epub(withCover, cover)))
+        assertFalse(sameText(book, epub(withCover, chapter, cover, "OPS/images/map.jpg" to "map")))
+        // A file that can't be read isn't taken for the same.
+        val broken = File.createTempFile("carrel", ".epub").apply { deleteOnExit(); writeText("not a zip") }
+        assertFalse(sameText(book, broken))
+        assertFalse(sameText(broken, broken))
+    }
+
+    @Test
+    fun findsTheCoverPicture() {
+        assertEquals("OPS/images/the cover.jpg", coverPath(withCover, "OPS/book.opf"))
+        val epub3 = """<opf:item properties="svg cover-image" media-type='image/png' href='../c.png' id='x'/>"""
+        assertEquals("c.png", coverPath(epub3, "OPS/book.opf"))
+        // Some books name a page as their cover, which is part of what's read.
+        assertNull(coverPath("""<meta name="cover" content="p"/><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/>""", "book.opf"))
+        assertNull(coverPath("<package/>", "book.opf"))
     }
 
     @Test
