@@ -2,4 +2,4 @@
 export const CONTACT_EMAIL: string | null = 'carrel@zenithal.co.uk'
 
 /** Shown at the top of the terms, privacy, and copyright pages; change it whenever any of them changes. */
-export const LEGAL_UPDATED = '21 December 2026'
+export const LEGAL_UPDATED = '25 December 2026'

@@ -17,7 +17,7 @@ namespace Carrel.Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -269,6 +269,41 @@ namespace Carrel.Api.Data.Migrations
                         .HasDatabaseName("ix_book_series_series_id");
 
                     b.ToTable("book_series", (string)null);
+                });
+
+            modelBuilder.Entity("Carrel.Api.Data.Bookmark", b =>
+                {
+                    b.Property<long>("LibraryEntryId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("library_entry_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Locator")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("locator");
+
+                    b.Property<decimal>("Progression")
+                        .HasPrecision(7, 6)
+                        .HasColumnType("numeric(7,6)")
+                        .HasColumnName("progression");
+
+                    b.HasKey("LibraryEntryId", "Id")
+                        .HasName("pk_bookmarks");
+
+                    b.ToTable("bookmarks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bookmarks_locator", "char_length(locator) <= 4000");
+
+                            t.HasCheckConstraint("ck_bookmarks_progression", "progression between 0 and 1");
+                        });
                 });
 
             modelBuilder.Entity("Carrel.Api.Data.CustomShelf", b =>
@@ -1077,6 +1112,18 @@ namespace Carrel.Api.Data.Migrations
                     b.Navigation("Book");
 
                     b.Navigation("Series");
+                });
+
+            modelBuilder.Entity("Carrel.Api.Data.Bookmark", b =>
+                {
+                    b.HasOne("Carrel.Api.Data.LibraryEntry", "LibraryEntry")
+                        .WithMany()
+                        .HasForeignKey("LibraryEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_bookmarks_library_entries_library_entry_id");
+
+                    b.Navigation("LibraryEntry");
                 });
 
             modelBuilder.Entity("Carrel.Api.Data.CustomShelfEntry", b =>

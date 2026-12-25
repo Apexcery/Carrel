@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.graphics.RectF
 import android.text.format.DateFormat
 import android.view.MotionEvent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -36,9 +37,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -77,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -90,6 +97,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,10 +137,12 @@ import uk.co.zenithal.carrel.CarrelApp
 import uk.co.zenithal.carrel.LocalContainer
 import uk.co.zenithal.carrel.MainActivity
 import uk.co.zenithal.carrel.data.ApiException
+import uk.co.zenithal.carrel.data.Bookmarks
 import uk.co.zenithal.carrel.data.Download
 import uk.co.zenithal.carrel.data.LibraryException
 import uk.co.zenithal.carrel.data.PhoneBook
 import uk.co.zenithal.carrel.data.PhoneBookException
+import uk.co.zenithal.carrel.data.SavedBookmark
 import uk.co.zenithal.carrel.edgeToEdge
 import uk.co.zenithal.carrel.ui.components.FormMessage
 import uk.co.zenithal.carrel.ui.components.LinkButton
@@ -191,7 +201,13 @@ suspend fun openReader(context: Context, container: AppContainer, book: PhoneBoo
     closeOpenBook(container)
     val open = OpenBook(book, publication, progress, start)
     container.openBook = open
-    progress?.let { container.scope.launch { it.start() } }
+    progress?.let {
+        container.scope.launch {
+            it.start()
+            // They're kept with the book in the library, which starting adds it to.
+            container.bookmarks.sync(book)
+        }
+    }
     context.startActivity(Intent(context, ReaderActivity::class.java).putExtra(ReaderActivity.BOOK, book.id))
     if (book.downloadUrl != null) container.scope.launch { checkForNewer(container, open) }
     progress?.let { container.scope.launch { syncPosition(open, it) } }
@@ -481,15 +497,20 @@ private fun ReaderScreen(
         if (!controls) keepPlace = null
     }
     LaunchedEffect(lookSheet) { if (!lookSheet) keepPlace = null }
+    /** Whether the text is being laid out again, until it's back where the reader was. */
+    var flowing by remember { mutableStateOf(false) }
     LaunchedEffect(navigator, colors, look) {
         val reader = navigator ?: return@LaunchedEffect
         reader.submitPreferences(readerPreferences(look, colors, openedWith))
         val place = keepPlace ?: return@LaunchedEffect
+        flowing = true
         delay(REFLOW_MS)
         // A change of margins has resized the book by now.
         reader.remeasure()
         delay(REFLOW_MS)
         reader.go(place)
+        delay(REFLOW_MS)
+        flowing = false
     }
     LaunchedEffect(columns) { if (columns != openedWith) reopen() }
     LaunchedEffect(navigator) {
@@ -556,6 +577,36 @@ private fun ReaderScreen(
         val at = turn ?: return@LaunchedEffect
         val measured = layout?.takeIf { it.file == at.file && it.screens == at.screens } ?: return@LaunchedEffect
         place = chapterPlace(entries, measured, at.screen * perScreen, perScreen)
+    }
+
+    val bookmarks by remember { container.bookmarks.of(open.book) }.collectAsState(emptyList())
+    /** The bookmarks on the page showing: usually one or none, but smaller text can bring two onto it. */
+    var marked by remember { mutableStateOf<List<SavedBookmark>>(emptyList()) }
+    suspend fun bookmarksShown(reader: EpubNavigatorFragment, file: Int) =
+        bookmarksOnPage(reader, bookmarks.filter { open.publication.readingOrder.indexOfFirstWithHref(it.place?.href ?: return@filter false) == file })
+    // As soon as the page changes, under a page still turning over it, so its ribbon is (or isn't) there as it shows.
+    LaunchedEffect(navigator, turn, bookmarks, flowing) {
+        val reader = navigator ?: return@LaunchedEffect
+        val at = turn ?: return@LaunchedEffect
+        if (!flowing) bookmarksShown(reader, at.file)?.let { marked = it }
+    }
+
+    /** Bookmarks the page showing, or takes off the bookmarks on it. */
+    fun toggleBookmark() {
+        scope.launch {
+            val reader = navigator ?: return@launch
+            // The page and its place only match once it's turned and laid out.
+            snapshotFlow { turner.turning || flowing || !laidOut }.first { !it }
+            val shown = bookmarksShown(reader, turns.value?.file ?: return@launch) ?: return@launch
+            when {
+                shown.isNotEmpty() -> shown.forEach { container.bookmarks.remove(it) }
+                bookmarks.size >= Bookmarks.MOST ->
+                    Toast.makeText(context, "You can keep up to ${Bookmarks.MOST} bookmarks in a book.", Toast.LENGTH_LONG).show()
+                else -> pagePlace(reader, place?.title ?: locator?.title)?.let {
+                    container.bookmarks.add(open.book, it.toString(), reader.currentLocator.value.locations.totalProgression ?: 0.0)
+                }
+            }
+        }
     }
 
     val progression = locator?.locations?.totalProgression
@@ -667,6 +718,7 @@ private fun ReaderScreen(
                         navigator = fragment
                     }
                 }
+                if (marked.isNotEmpty()) Ribbon(Modifier.align(AbsoluteAlignment.TopRight).absolutePadding(right = look.marginRight.beside))
             }
             // The footer always under the page. Always the same height, whatever the system bars are doing or it shows, or
             // showing the controls would resize the book and move the page.
@@ -678,10 +730,7 @@ private fun ReaderScreen(
         var offerElsewhere by remember { mutableStateOf<ReadingPosition?>(null) }
         fun goTo(position: ReadingPosition) {
             scope.launch {
-                val saved = runCatching { Locator.fromJSON(JSONObject(position.locator)) }.getOrNull()
-                val target = saved?.takeIf { open.publication.linkWithHref(it.href) != null }
-                    ?: open.publication.locateProgression(position.progression)
-                    ?: return@launch
+                val target = open.publication.locate(position.locator, position.progression) ?: return@launch
                 // Once the first page has settled: a move while it's still loading is lost.
                 delay(GO_SETTLE_MS)
                 navigator?.go(target)
@@ -698,9 +747,14 @@ private fun ReaderScreen(
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onGloballyPositioned { cover(COVER_TOP, it) }) {
             if (controls) {
                 Column(Modifier.fillMaxWidth().background(colors.paperRaised).statusBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // On its side, a phone can have its navigation buttons beside the page, over the bookmark button.
+                    val beside = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
+                    Row(Modifier.fillMaxWidth().windowInsetsPadding(beside).height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(::close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close the book", tint = colors.ink) }
                         Text(open.book.title, style = Carrel.type.heading, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
+                        IconButton(::toggleBookmark, enabled = navigator != null, modifier = Modifier.semantics { selected = marked.isNotEmpty() }) {
+                            BookmarkIcon(marked.isNotEmpty())
+                        }
                     }
                     HorizontalDivider(color = colors.rule)
                 }
@@ -775,9 +829,23 @@ private fun ReaderScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.paper,
         ) {
+            var tab by rememberSaveable { mutableStateOf(ContentsTab.Contents) }
+            Box(Modifier.padding(horizontal = 16.dp)) { SheetTabs(ContentsTab.entries.map { it to it.label }, tab) { tab = it } }
+            if (tab == ContentsTab.Bookmarks) {
+                BookmarkList(
+                    bookmarks,
+                    onOpen = { bookmark ->
+                        contents = false
+                        controls = false
+                        scope.launch { open.publication.locate(bookmark.locator, bookmark.progression)?.let { navigator?.go(it) } }
+                    },
+                    onRemove = { scope.launch { container.bookmarks.remove(it) } },
+                )
+                return@ModalBottomSheet
+            }
             val entries = remember { flatten(open.publication.tableOfContents, 0) }
             if (entries.isEmpty()) {
-                Text("This book has no contents list.", style = Carrel.type.body, color = colors.inkSoft, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 32.dp))
+                Text("This book has no contents list.", style = Carrel.type.body, color = colors.inkSoft, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp))
             }
             // Scrolls within the sheet rather than taking the whole screen, and never pulls the sheet up past its height.
             LazyColumn(
@@ -824,7 +892,7 @@ private fun ReaderScreen(
                 LookRow("Theme") {
                     ThemeChoices(look.theme, swatchColors) { change(look.copy(theme = it)) }
                 }
-                LookTabs(tab) { tab = it }
+                SheetTabs(LookTab.entries.map { it to it.label }, tab) { tab = it }
                 when (tab) {
                     LookTab.Text -> {
                         LookRow("Font") {
@@ -942,6 +1010,9 @@ private const val REMEASURE_SCRIPT =
     "document.documentElement.style.setProperty('--RS__viewportWidth', " +
         "'calc(' + Android.getViewportWidth() + 'px / ' + window.devicePixelRatio + ')')"
 
+/** The contents sheet's tabs. */
+private enum class ContentsTab(val label: String) { Contents("Contents"), Bookmarks("Bookmarks") }
+
 /** The look sheet's tabs, under the theme. */
 private enum class LookTab(val label: String) { Text("Text"), Page("Page"), Footer("Footer") }
 
@@ -1000,19 +1071,19 @@ private fun FooterRow(texts: Map<FooterItem, String?>, places: Map<FooterItem, F
 /** The time, to the minute, in the phone's 12- or 24-hour style. */
 private fun timeNow(context: Context): String = DateFormat.getTimeFormat(context).format(Date())
 
-/** Text, Page, and Footer, as Home's underlined tabs. */
+/** A sheet's tabs, as Home's underlined ones. */
 @Composable
-private fun LookTabs(tab: LookTab, onChoose: (LookTab) -> Unit) {
+private fun <T> SheetTabs(tabs: List<Pair<T, String>>, tab: T, onChoose: (T) -> Unit) {
     val colors = Carrel.colors
     Row(
         Modifier
             .fillMaxWidth()
             .drawBehind { drawLine(colors.rule, Offset(0f, size.height - 0.5.dp.toPx()), Offset(size.width, size.height - 0.5.dp.toPx()), 1.dp.toPx()) },
     ) {
-        LookTab.entries.forEachIndexed { index, option ->
+        tabs.forEachIndexed { index, (option, label) ->
             val current = option == tab
             Text(
-                option.label.uppercase(),
+                label.uppercase(),
                 style = Carrel.type.mono.copy(letterSpacing = 0.1.em),
                 color = if (current) colors.ink else colors.inkSoft,
                 modifier = Modifier
@@ -1174,7 +1245,7 @@ private fun LookRow(label: String, content: @Composable () -> Unit) {
  * Keeps scrolling up past the end of a list in a bottom sheet from reaching the sheet, which would stretch it past its
  * height and spring back. Scrolling down from the top still reaches it, to swipe the sheet away.
  */
-private object KeepUpwardScroll : NestedScrollConnection {
+internal object KeepUpwardScroll : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
         if (available.y < 0) available.copy(x = 0f) else Offset.Zero
 

@@ -358,6 +358,7 @@ private fun DeleteLibraryRow() {
         container.store.markStale()
         container.store.save(LIBRARY_PATH, emptyList(), LibrarySerializer)
         container.store.save(SHELVES_PATH, emptyList(), CustomShelvesSerializer)
+        container.bookmarks.clear()
         deleted = true
         editing = false
     }

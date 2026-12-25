@@ -17,6 +17,7 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<ReadingGoal> ReadingGoals => Set<ReadingGoal>();
     public DbSet<ReadingPosition> ReadingPositions => Set<ReadingPosition>();
+    public DbSet<Bookmark> Bookmarks => Set<Bookmark>();
     public DbSet<LibraryImport> LibraryImports => Set<LibraryImport>();
     public DbSet<ImportItem> ImportItems => Set<ImportItem>();
     public DbSet<CustomShelf> CustomShelves => Set<CustomShelf>();
@@ -162,6 +163,19 @@ public class CarrelDbContext(DbContextOptions<CarrelDbContext> options) : DbCont
             });
             position.Property(p => p.Progression).HasPrecision(7, 6);
             position.HasOne(p => p.LibraryEntry).WithOne().HasForeignKey<ReadingPosition>(p => p.LibraryEntryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Bookmark>(bookmark =>
+        {
+            bookmark.HasKey(b => new { b.LibraryEntryId, b.Id });
+            bookmark.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_bookmarks_progression", "progression between 0 and 1");
+                t.HasCheckConstraint("ck_bookmarks_locator", $"char_length(locator) <= {ReadingPosition.MaxLocatorLength}");
+            });
+            bookmark.Property(b => b.Id).ValueGeneratedNever();
+            bookmark.Property(b => b.Progression).HasPrecision(7, 6);
+            bookmark.HasOne(b => b.LibraryEntry).WithMany().HasForeignKey(b => b.LibraryEntryId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Read>(read =>
