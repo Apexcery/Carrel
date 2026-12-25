@@ -24,7 +24,7 @@ import {
   type BrowserBook,
 } from '../browserBooks'
 import { downloadBook, library } from '../libraries'
-import { EpubError } from '../epub'
+import { EpubError, sameText } from '../epub'
 import { formatLongDate } from '../format'
 import { supabase } from '../supabase'
 import { getAccent, getTheme, setAccent, setTheme } from '../theme'
@@ -335,8 +335,9 @@ function Reader({ book }: { book: BrowserBook }) {
 
     /**
      * Downloads a newer version of a book from its online library while it's read, and offers it to reload into (the
-     * next time it opens uses it anyway). Nothing happens if it's unchanged, or the library can't be reached, or wants
-     * a password this tab doesn't have.
+     * next time it opens uses it anyway). One that reads the same, with only its details changed, is kept without a
+     * word. Nothing happens if it's unchanged, or the library can't be reached, or wants a password this tab doesn't
+     * have.
      */
     async function checkForNewer() {
       const source = book.source
@@ -345,8 +346,10 @@ function Reader({ book }: { book: BrowserBook }) {
       try {
         const fetched = await downloadBook(lib, source.downloadUrl, source.etag, source.lastModified)
         if (fetched.unchanged || cancelled) return
-        const updated = await replaceBrowserBook(book, fetched.file, fetched.etag, fetched.lastModified)
-        if (!cancelled && updated.fingerprint !== book.fingerprint) setNewer(true)
+        // Compared first: once it's replaced, another tab may delete the old file.
+        const same = await sameText(await browserBookFile(book), fetched.file)
+        await replaceBrowserBook(book, fetched.file, fetched.etag, fetched.lastModified)
+        if (!cancelled && !same) setNewer(true)
       } catch {
         // Carries on with the version that's open.
       }

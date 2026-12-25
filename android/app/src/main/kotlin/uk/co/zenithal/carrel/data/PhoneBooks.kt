@@ -32,6 +32,7 @@ import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 import java.io.File
 import java.io.IOException
+import java.net.URI
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -272,6 +273,10 @@ class PhoneBooks(private val context: Context, private val dao: PhoneBookDao, pr
         dao.get(book.id)!!
     }
 
+    /** Whether a newer version of a book reads the same as the old (see [sameText]), so there's no need to mention it. */
+    suspend fun sameText(old: PhoneBook, updated: PhoneBook): Boolean =
+        withContext(Dispatchers.IO) { sameText(File(booksDir, old.file), File(booksDir, updated.file)) }
+
     /** Deletes an old copy's file and cover, once a newer version has replaced it and it's no longer open. */
     fun deleteCopy(old: PhoneBook) {
         File(booksDir, old.file).delete()
@@ -405,14 +410,47 @@ private fun isbnsIn(file: File): List<String> = packageDocument(file)?.let(::isb
 
 /** An EPUB's package document (its .opf), or null if it can't be read. */
 private fun packageDocument(file: File): String? = try {
-    ZipFile(file).use { zip ->
-        fun text(path: String) = zip.getEntry(path)?.let { entry -> zip.getInputStream(entry).use { it.reader().readText() } }
-        val container = text("META-INF/container.xml")
-        val packagePath = container?.let { ROOTFILE.find(it)?.groupValues?.get(1) }
-        packagePath?.let(::text)
-    }
+    ZipFile(file).use { zip -> zip.packagePath()?.let(zip::text) }
 } catch (_: IOException) {
     null
+}
+
+private fun ZipFile.text(path: String) = getEntry(path)?.let { entry -> getInputStream(entry).use { it.reader().readText() } }
+
+private fun ZipFile.packagePath() = text("META-INF/container.xml")?.let { ROOTFILE.find(it)?.groupValues?.get(1) }
+
+/**
+ * Whether two versions of an EPUB read the same. Calibre writes a book's details and cover into the file as it's
+ * downloaded, and its viewer keeps bookmarks there, so the package document, the cover, and those bookmarks are left
+ * out; so are the zip's dates and order. False if either can't be read.
+ */
+fun sameText(a: File, b: File): Boolean = try {
+    textFiles(a) == textFiles(b)
+} catch (_: IOException) {
+    false
+}
+
+/** The size and checksum of each file in an EPUB that's part of what's read (see [sameText]). */
+private fun textFiles(file: File): Map<String, Pair<Long, Long>> = ZipFile(file).use { zip ->
+    val opfPath = zip.packagePath()
+    val details = setOf(opfPath, opfPath?.let(zip::text)?.let { coverPath(it, opfPath) }, CALIBRE_BOOKMARKS)
+    zip.entries().asSequence().filter { !it.isDirectory && it.name !in details }.associate { it.name to (it.size to it.crc) }
+}
+
+/** Where an EPUB's cover picture is in the zip: EPUB 3's cover-image, else EPUB 2's <meta name="cover">; null without one. */
+internal fun coverPath(opf: String, opfPath: String): String? {
+    fun tags(name: String) = Regex("""<(?:\w+:)?$name\b[^>]*>""").findAll(opf).map { tag ->
+        ATTRIBUTE.findAll(tag.value).associate { it.groupValues[1] to it.groupValues[2] + it.groupValues[3] }
+    }.toList()
+    val items = tags("item")
+    val coverId = tags("meta").firstOrNull { it["name"] == "cover" }?.get("content")
+    val cover = items.firstOrNull { "cover-image" in it["properties"].orEmpty().split(' ') } ?: items.firstOrNull { it["id"] == coverId }
+    val href = cover?.takeIf { it["media-type"].orEmpty().startsWith("image/") }?.get("href") ?: return null
+    return try {
+        URI(null, null, "/$opfPath", null).resolve(href).path?.removePrefix("/")
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 }
 
 /** What tells one book from another: its identifiers (Calibre's book id, an ISBN, and so on), title, and first author. */
@@ -466,6 +504,8 @@ fun htmlStyleInHead(chapter: String): String {
 
 private val HTML_TAG = Regex("""<html\b[^>]*>""", RegexOption.IGNORE_CASE)
 private val STYLE_ATTRIBUTE = Regex("""\s+style\s*=\s*(?:"([^"]*)"|'([^']*)')""", RegexOption.IGNORE_CASE)
+private val ATTRIBUTE = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+private const val CALIBRE_BOOKMARKS = "META-INF/calibre_bookmarks.txt"
 private val ROOTFILE = Regex("""full-path\s*=\s*["']([^"']+)["']""")
 private val IDENTIFIER = Regex("""<(?:dc:)?identifier\b[^>]*>([^<]*)</(?:dc:)?identifier>""", RegexOption.IGNORE_CASE)
 private val ISBN_TEXT = Regex("""(?:urn:isbn:|isbn:?\s*)?\d[\d -]{8,15}[\dX]""", RegexOption.IGNORE_CASE)

@@ -240,7 +240,8 @@ internal fun closeOpenBook(container: AppContainer) {
 
 /**
  * Downloads a newer version of a book from an online library while it's read, and offers it to reload into (the next
- * time it opens uses it anyway). Nothing happens if it's unchanged, or the library can't be reached (away from home).
+ * time it opens uses it anyway). One that reads the same, with only its details changed, is kept without a word.
+ * Nothing happens if it's unchanged, or the library can't be reached (away from home).
  */
 private suspend fun checkForNewer(container: AppContainer, open: OpenBook) {
     val book = open.book
@@ -253,7 +254,8 @@ private suspend fun checkForNewer(container: AppContainer, open: OpenBook) {
         if (updated.file == book.file) return
         open.replaced = book
         // Closed while it downloaded: the old copy can go now.
-        if (container.openBook !== open) container.phoneBooks.deleteCopy(book) else open.newer.value = updated
+        if (container.openBook !== open) container.phoneBooks.deleteCopy(book)
+        else if (!container.phoneBooks.sameText(book, updated)) open.newer.value = updated
     } catch (_: LibraryException) {
     } catch (_: PhoneBookException) {
     }
